@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Changed
 
 - `lok get` enmascara valores de 12 a 23 caracteres mostrando los últimos 2 caracteres (`****ab`) en lugar de 1 al inicio y 1 al final (`a****b`), manteniendo el límite de ≤ 1/6 expuesto y garantizando al menos 2 caracteres finales desde 12 caracteres (`sk****f2` desde 24).
