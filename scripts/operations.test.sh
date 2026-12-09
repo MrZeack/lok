@@ -108,8 +108,16 @@ STUB
   printf '#!/bin/sh\nexit 1\n' > stubs-gh-fail/gh
   chmod +x stubs-gh-ok/gh stubs-gh-fail/gh
 
+  # Isolated toolbox: system PATH may already contain gh (GitHub runners do).
+  mkdir -p toolbox
+  for tool in sh env tr sed head awk mktemp rm uname id mkdir install tar gzip cp cat perl sha256sum shasum; do
+    tool_path="$(command -v "$tool" 2>/dev/null || true)"
+    if [ -n "$tool_path" ]; then ln -s "$tool_path" "toolbox/$tool"; fi
+  done
+  [ ! -e toolbox/gh ] || fail "toolbox must not contain gh"
+
   run_install() {
-    env -i HOME="$INSTALL_TMP" PATH="$INSTALL_TMP/$1:/usr/bin:/bin" LOK_VERSION=9.9.9 \
+    env -i HOME="$INSTALL_TMP" PATH="$INSTALL_TMP/$1:$INSTALL_TMP/toolbox" LOK_VERSION=9.9.9 \
       LOK_INSTALL_DIR="$INSTALL_TMP/bin-$1" ${2:+LOK_REQUIRE_ATTESTATION=$2} \
       sh "$ROOT_DIR/scripts/install.sh" >/dev/null 2>&1
   }
