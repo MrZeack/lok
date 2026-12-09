@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+
+Incluye los cambios de [0.3.0](#030---2026-12-08), cuya release no llegó a publicarse porque falló el workflow.
+
 ### Changed
 
 - README y `lok help` indican que `lok` es solo para desarrollo local, no para secretos de staging ni producción.
