@@ -16,7 +16,7 @@
 - **Estado:** abierta (2026-12-08).
 - **Provisional:** `Makefile` (`lint`) y `.github/workflows/ci.yml` ejecutan `gofmt -l` y `go vet ./...`, y corren `golangci-lint run ./...` solo si el binario está presente localmente (`TEST-5` adaptado al entorno Go sin instalar herramientas globales sin autorización, `TOOL-1`).
 - **Motivo:** `golangci-lint` no está instalado en la máquina local y `TOOL-1` prohíbe instalar herramientas globales sin permiso explícito.
-- **Retomar cuando:** el usuario autorice instalar `golangci-lint` o se agregue `.golangci.yml` con versión fijada en CI en el siguiente ciclo menor (`v0.2.0`).
+- **Retomar cuando:** el usuario autorice instalar `golangci-lint` o se agregue `.golangci.yml` con versión fijada en CI en `v0.4.0`.
 - **Riesgo si se olvida:** análisis estático menos estricto que una configuración completa de `golangci-lint` (aunque `go vet` y `gofmt` siguen activos en cada ejecución).
 - **Decide:** usuario.
 
@@ -34,6 +34,6 @@
 - **Estado:** abierta (2026-12-08).
 - **Provisional:** `internal/config/trust_windows.go` acepta cualquier `lok.yaml` descubierto; en Windows solo protege el límite de búsqueda (raíz del repositorio o `$HOME`).
 - **Motivo:** leer el propietario y la DACL exige `golang.org/x/sys/windows` y pruebas en Windows que no hay en la máquina local.
-- **Retomar cuando:** antes de `v0.2.0` o cuando CI de Windows esté activo en el remoto.
+- **Retomar cuando:** antes de `v0.4.0` (retrasado desde `v0.2.0` por decisión explícita del usuario en `v0.3.0`).
 - **Riesgo si se olvida:** otro usuario local con permiso de escritura en un directorio ancestro puede plantar un `lok.yaml` que cargue sus archivos de secretos.
 - **Decide:** agente.
