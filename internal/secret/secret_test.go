@@ -1,0 +1,214 @@
+package secret_test
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/MrZeack/lok/internal/secret"
+)
+
+func TestValidateKey(t *testing.T) {
+	valid := []string{
+		"API_KEY",
+		"db.password",
+		"auth.oauth.client-secret",
+		"section_1.token",
+		"a",
+	}
+	for _, k := range valid {
+		if err := secret.ValidateKey(k); err != nil {
+			t.Errorf("ValidateKey(%q) unexpected error: %v", k, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"   ",
+		"has space",
+		"has\nnewline",
+		".leadingdot",
+		"trailingdot.",
+		"double..dot",
+		"__lok_index__",
+		"bad=char",
+		strings.Repeat("a", 257),
+	}
+	for _, k := range invalid {
+		if err := secret.ValidateKey(k); err == nil {
+			t.Errorf("ValidateKey(%q) expected error, got nil", k)
+		}
+	}
+}
+
+func TestValidateNamespace(t *testing.T) {
+	valid := []string{"default", "my-app", "prod_v2", "org.project"}
+	for _, ns := range valid {
+		if err := secret.ValidateNamespace(ns); err != nil {
+			t.Errorf("ValidateNamespace(%q) unexpected error: %v", ns, err)
+		}
+	}
+
+	invalid := []string{"", " ", "-bad", ".bad", "a:b", "a/b", "a..b", strings.Repeat("x", 65)}
+	for _, ns := range invalid {
+		if err := secret.ValidateNamespace(ns); err == nil {
+			t.Errorf("ValidateNamespace(%q) expected error, got nil", ns)
+		}
+	}
+}
+
+func TestToEnvName(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"API_KEY", "API_KEY"},
+		{"api_key", "API_KEY"},
+		{"db.password", "DB_PASSWORD"},
+		{"auth.oauth.client-secret", "AUTH_OAUTH_CLIENT_SECRET"},
+		{"database.primary.url", "DATABASE_PRIMARY_URL"},
+		{"my-service/token", "MY_SERVICE_TOKEN"},
+	}
+	for _, tc := range cases {
+		got, err := secret.ToEnvName(tc.in)
+		if err != nil {
+			t.Fatalf("ToEnvName(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Errorf("ToEnvName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	for _, bad := range []string{"", "...", "123_BAD", "---"} {
+		if got, err := secret.ToEnvName(bad); err == nil {
+			t.Errorf("ToEnvName(%q) = %q, expected error", bad, got)
+		}
+	}
+}
+
+func TestMaskNeverRevealsFullSecret(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"empty", "", "(empty)"},
+		{"len 1", "a", "****"},
+		{"len 4", "abcd", "****"},
+		{"len 6", "abcdef", "****"},
+		{"len 7", "abcdefg", "a****g"},
+		{"len 10", "0123456789", "0****9"},
+		{"len 11", "0123456789a", "01****9a"},
+		{"len 16", "0123456789abcdef", "01****ef"},
+		{"len 17", "sk_live_123456789", "sk_l****6789"},
+		{"long api key", "sk_live_super_secret_token_a9f2", "sk_l****a9f2"},
+		{"utf8 runes", "áéíóú1234567890ñü", "áéíó****90ñü"},
+		{"control chars sanitized", "\x1b[31msecretvalue12345678\n", "?[31****678?"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := secret.Mask(tc.in)
+			if got != tc.want {
+				t.Fatalf("Mask(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if tc.in != "" && got == tc.in {
+				t.Fatalf("Mask(%q) leaked full secret", tc.in)
+			}
+		})
+	}
+}
+
+func TestSecretStringerNeverLeaksRawValue(t *testing.T) {
+	raw := "super_sensitive_token_987654321"
+	s := secret.Secret{
+		Entry: secret.Entry{
+			Key:     "API_TOKEN",
+			EnvName: "API_TOKEN",
+			Source:  "keyring:default",
+			Backend: "keyring",
+		},
+		Value: raw,
+	}
+
+	for _, formatted := range []string{fmt.Sprint(s), fmt.Sprintf("%+v", s), fmt.Sprintf("%#v", s)} {
+		if strings.Contains(formatted, raw) {
+			t.Fatalf("formatted secret leaked raw value: %s", formatted)
+		}
+	}
+}
+
+func TestGenerateFormatsAndEntropy(t *testing.T) {
+	formats := []struct {
+		format  secret.Format
+		length  int
+		pattern *regexp.Regexp
+		wantLen int
+	}{
+		{secret.FormatURLSafe, 32, regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`), 32},
+		{secret.FormatHex, 40, regexp.MustCompile(`^[0-9a-f]{40}$`), 40},
+		{secret.FormatAlnum, 24, regexp.MustCompile(`^[A-Za-z0-9]{24}$`), 24},
+		{secret.FormatASCII, 24, regexp.MustCompile(`^[\x21-\x7e]{24}$`), 24},
+		{secret.FormatBase64, 32, regexp.MustCompile(`^[A-Za-z0-9+/=]{44}$`), 44},
+		{secret.FormatUUID, 0, regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`), 36},
+	}
+
+	for _, tc := range formats {
+		t.Run(string(tc.format), func(t *testing.T) {
+			v1, err := secret.Generate(secret.GenerateOptions{Format: tc.format, Length: tc.length})
+			if err != nil {
+				t.Fatalf("Generate(%s) error: %v", tc.format, err)
+			}
+			v2, err := secret.Generate(secret.GenerateOptions{Format: tc.format, Length: tc.length})
+			if err != nil {
+				t.Fatalf("Generate(%s) second error: %v", tc.format, err)
+			}
+			if len(v1) != tc.wantLen {
+				t.Fatalf("len(v1) = %d, want %d (%q)", len(v1), tc.wantLen, v1)
+			}
+			if !tc.pattern.MatchString(v1) {
+				t.Fatalf("v1 = %q does not match pattern %s", v1, tc.pattern)
+			}
+			if v1 == v2 {
+				t.Fatalf("two generated %s secrets collided", tc.format)
+			}
+		})
+	}
+}
+
+func TestGenerateDeterministicWithCustomReader(t *testing.T) {
+	seed := bytes.Repeat([]byte{0x42, 0x19, 0x7f, 0x03}, 32)
+	v1, err := secret.Generate(secret.GenerateOptions{
+		Format: secret.FormatHex,
+		Length: 16,
+		Rand:   bytes.NewReader(seed),
+	})
+	if err != nil {
+		t.Fatalf("Generate error: %v", err)
+	}
+	v2, err := secret.Generate(secret.GenerateOptions{
+		Format: secret.FormatHex,
+		Length: 16,
+		Rand:   bytes.NewReader(seed),
+	})
+	if err != nil {
+		t.Fatalf("Generate error: %v", err)
+	}
+	if v1 != v2 {
+		t.Fatalf("expected deterministic generation with custom reader: %q != %q", v1, v2)
+	}
+}
+
+func TestGenerateValidationErrors(t *testing.T) {
+	cases := []secret.GenerateOptions{
+		{Format: "unknown", Length: 32},
+		{Format: secret.FormatHex, Length: 4},
+		{Format: secret.FormatURLSafe, Length: 5000},
+	}
+	for _, opts := range cases {
+		if _, err := secret.Generate(opts); err == nil {
+			t.Errorf("Generate(%+v) expected error, got nil", opts)
+		}
+	}
+}
