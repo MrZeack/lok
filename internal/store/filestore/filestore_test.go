@@ -3,6 +3,7 @@ package filestore_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -457,5 +458,38 @@ func TestWritesRefuseSymlinksAndNeverWidenPermissions(t *testing.T) {
 	}
 	if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Fatalf("perm = %v, want 0600", perm)
+	}
+}
+
+func TestEnvValuesRoundTripAndAreSafeToSourceFromShell(t *testing.T) {
+	values := []string{
+		"plain_value-1.2:3@4+5,6=7%8/9",
+		"a`id`b",
+		"x$(id)y",
+		"p;q|r&s<t>u(v)w{x}y*z?[!]~",
+		"has 'single' and $HOME and `id` and \"double\" and \\back",
+		"multi\nline\tvalue",
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "shell.env")
+	s, err := filestore.New(filestore.Options{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range values {
+		if err := s.Set("VAL", v); err != nil {
+			t.Fatalf("Set(%q): %v", v, err)
+		}
+		got, err := s.Get("VAL")
+		if err != nil || got.Value != v {
+			t.Fatalf("round trip %q = %q, %v", v, got.Value, err)
+		}
+		if runtime.GOOS == "windows" || strings.ContainsAny(v, "\n\r") {
+			continue
+		}
+		out, err := exec.Command("sh", "-c", `. "$1" && printf %s "$VAL"`, "sh", path).CombinedOutput()
+		if err != nil || string(out) != v {
+			t.Fatalf("sourcing %q from sh = %q, %v", v, out, err)
+		}
 	}
 }

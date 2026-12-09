@@ -2,11 +2,14 @@ package filestore
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/MrZeack/lok/internal/store"
 )
+
+var shellSafeValue = regexp.MustCompile(`^[A-Za-z0-9_./:@%+=,-]+$`)
 
 type envDriver struct{}
 
@@ -157,10 +160,8 @@ func parseEnvValue(raw string) (string, error) {
 					b.WriteByte('\r')
 				case 't':
 					b.WriteByte('\t')
-				case '"':
-					b.WriteByte('"')
-				case '\\':
-					b.WriteByte('\\')
+				case '"', '\\', '$', '`':
+					b.WriteByte(ch)
 				default:
 					b.WriteByte('\\')
 					b.WriteByte(ch)
@@ -189,23 +190,24 @@ func parseEnvValue(raw string) (string, error) {
 	return strings.TrimRight(raw, " \t"), nil
 }
 
+// formatEnvValue encodes val so dotenv parsers and POSIX shells (`. .env`) read it literally.
 func formatEnvValue(val string) string {
 	if val == "" {
 		return ""
 	}
-	needsQuote := strings.ContainsAny(val, " \t\r\n#\"'\\$") ||
-		strings.HasPrefix(val, " ") || strings.HasSuffix(val, " ")
-	if !needsQuote {
+	if shellSafeValue.MatchString(val) {
 		return val
+	}
+	if !strings.ContainsAny(val, "'\r\n") {
+		return "'" + val + "'"
 	}
 	var b strings.Builder
 	b.WriteByte('"')
 	for i := 0; i < len(val); i++ {
 		switch val[i] {
-		case '\\':
-			b.WriteString(`\\`)
-		case '"':
-			b.WriteString(`\"`)
+		case '\\', '"', '$', '`':
+			b.WriteByte('\\')
+			b.WriteByte(val[i])
 		case '\n':
 			b.WriteString(`\n`)
 		case '\r':
