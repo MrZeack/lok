@@ -11,6 +11,7 @@
 - [x] **2026-12-08 · CLI y pruebas de binario:** comandos `run`/`--`, `set`, `gen`, `get`, `list`, `rm`, `init`, `version` y pruebas end-to-end del binario compilado.
 - [x] **2026-12-08 · Operación y release:** `Makefile`, `scripts/bump.sh`, `scripts/install.sh`, `scripts/operations.test.sh` y workflows CI/Release con Actions fijadas por SHA.
 - [x] **2026-12-08 · Auditoría de seguridad y correcciones:** eliminado `--no-redact`, bloqueo de variables que controlan la ejecución, descubrimiento de `lok.yaml` acotado y con verificación de propietario, escrituras sin symlinks en `0600`, enmascarado ≤ 1/6, `.env` seguro al hacer `source`, verificación de atestación en `install.sh` y `govulncheck` en checks.
+- [x] **2026-12-08 · Release `v0.2.0`:** CI verde en Linux/macOS/Windows, release publicada con 6 binarios, `SHA256SUMS` y atestación verificada con `install.sh` (`LOK_REQUIRE_ATTESTATION=1`).
 
 ## Decisiones tomadas
 
