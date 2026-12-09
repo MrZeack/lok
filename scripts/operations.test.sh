@@ -77,6 +77,24 @@ trap 'rm -rf "$TMP_REPO"' EXIT
   fi
 
   [ "$(tr -d '[:space:]' < VERSION)" = "$CUR_VER" ] || fail "VERSION modified after failed bump attempts"
+
+  # Successful bump turns the curated [Unreleased] section into the new version.
+  printf 'check:\n\t@true\n' > Makefile
+  printf '# Changelog\n\n## [Unreleased]\n\n### Security\n\n- curated entry\n\n## [0.0.9] - 2026-01-01\n\n- old\n' > CHANGELOG.md
+  git add Makefile CHANGELOG.md
+  git commit -q -m "chore: add changelog"
+  echo "9.9.0" > VERSION && git commit -qam "chore: set version"
+  bash scripts/bump.sh minor "" >/dev/null 2>&1 || fail "bump.sh minor failed on a clean repo"
+  [ "$(tr -d '[:space:]' < VERSION)" = "9.10.0" ] || fail "bump.sh did not write 9.10.0"
+  awk '/^## \[/ { print }' CHANGELOG.md | head -3 | tr '\n' '|' | grep -q '^## \[Unreleased\]|## \[9\.10\.0\] - [0-9-]*|## \[0\.0\.9\]' \
+    || fail "CHANGELOG sections not ordered Unreleased > 9.10.0 > 0.0.9"
+  awk '/^## \[9\.10\.0\]/{p=1;next} /^## \[/{p=0} p' CHANGELOG.md | grep -q '^- curated entry$' \
+    || fail "curated Unreleased entries not moved into the new version"
+  awk '/^## \[Unreleased\]/{p=1;next} /^## \[/{p=0} p' CHANGELOG.md | grep -q '[^[:space:]]' \
+    && fail "Unreleased section should be empty after bump"
+  [ "$(git log -1 --pretty=%s)" = "chore(release): v9.10.0" ] || fail "unexpected release commit message"
+  [ "$(git show --name-only --pretty=format: HEAD | sort | tr '\n' ' ')" = "CHANGELOG.md VERSION " ] \
+    || fail "release commit must only touch VERSION and CHANGELOG.md"
 )
 
 echo "Checking install.sh provenance verification with stubbed curl/gh..."

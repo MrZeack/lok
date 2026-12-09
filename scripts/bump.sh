@@ -113,17 +113,26 @@ trap cleanup EXIT
 printf '%s\n' "$NEXT" > "$TMP_VER"
 
 if [ -f CHANGELOG.md ]; then
-  awk -v ver="$NEXT" -v today="$TODAY" -v commits="$COMMITS" '
-    BEGIN { inserted = 0 }
-    /^## \[/ && !inserted {
-      printf "## [%s] - %s\n\n### Changes\n\n%s\n\n", ver, today, commits
-      inserted = 1
+  # Curated [Unreleased] entries become the new version; otherwise list commits.
+  # Values go through ENVIRON because BSD awk rejects newlines in -v assignments.
+  BUMP_VER="$NEXT" BUMP_TODAY="$TODAY" BUMP_COMMITS="$COMMITS" awk '
+    function section(body) {
+      gsub(/^\n+|\n+$/, "", body)
+      if (body ~ /[^[:space:]]/) {
+        printf "## [%s] - %s\n\n%s\n\n", ENVIRON["BUMP_VER"], ENVIRON["BUMP_TODAY"], body
+      } else {
+        printf "## [%s] - %s\n\n### Changes\n\n%s\n\n", ENVIRON["BUMP_VER"], ENVIRON["BUMP_TODAY"], ENVIRON["BUMP_COMMITS"]
+      }
+      done = 1
     }
+    state == 0 && /^## \[Unreleased\]/ { state = 1; next }
+    state == 1 && /^## \[/ { printf "## [Unreleased]\n\n"; section(body); state = 2 }
+    state == 1 { body = body $0 "\n"; next }
+    state == 0 && /^## \[/ && !done { section("") }
     { print }
     END {
-      if (!inserted) {
-        printf "\n## [%s] - %s\n\n### Changes\n\n%s\n", ver, today, commits
-      }
+      if (state == 1) { printf "## [Unreleased]\n\n"; section(body) }
+      else if (!done) { printf "\n"; section("") }
     }
   ' CHANGELOG.md > "$TMP_CHG"
 else
