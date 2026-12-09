@@ -4,8 +4,8 @@ SHELL := /usr/bin/env bash
 BIN_NAME := lok
 DIST_DIR := dist
 BIN_PATH := $(DIST_DIR)/$(BIN_NAME)
-# Same default as scripts/install.sh for non-root users.
-PREFIX ?= $(HOME)/.local
+# Same default as scripts/install.sh; override only on the command line (make install-bin PREFIX=...).
+PREFIX := $(HOME)/.local
 MIN_COVERAGE ?= 80
 
 .PHONY: env install lint vuln test build install-bin ops-test check bump clean

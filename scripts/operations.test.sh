@@ -45,7 +45,8 @@ if [ -d .github/workflows ]; then
 fi
 
 echo "Checking install-bin defaults to ~/.local/bin like install.sh and warns off PATH..."
-make -n install-bin HOME=/fake-home 2>/dev/null | grep -q '/fake-home/.local/bin/lok' \
+# An inherited PREFIX (some CI images and shells export one) must not change the default.
+PREFIX=/env-prefix make -n install-bin HOME=/fake-home 2>/dev/null | grep -q '/fake-home/.local/bin/lok' \
   || fail "install-bin must default to \$HOME/.local/bin"
 BIN_TMP="$(mktemp -d)"
 GO_BIN_DIR="$(dirname "$(command -v go)")"

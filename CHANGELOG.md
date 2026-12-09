@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `make install-bin` ignora una variable `PREFIX` heredada del entorno; solo se cambia con `make install-bin PREFIX=...`.
 - `scripts/operations.test.sh` antepone el directorio del binario `go` activo a `/usr/bin:/bin` al probar `make install-bin`, evitando que Ubuntu use un `/usr/bin/go` antiguo cuando `GOTOOLCHAIN=local`.
 
 ## [0.3.0] - 2026-12-08
