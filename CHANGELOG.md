@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `make install-bin` instala en `~/.local/bin` (como `install.sh`) en vez de `$(go env GOPATH)/bin`, y avisa si el destino no está en el `PATH`.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

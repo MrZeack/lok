@@ -4,7 +4,8 @@ SHELL := /usr/bin/env bash
 BIN_NAME := lok
 DIST_DIR := dist
 BIN_PATH := $(DIST_DIR)/$(BIN_NAME)
-PREFIX ?= $(shell go env GOPATH 2>/dev/null || echo "$(HOME)/go")
+# Same default as scripts/install.sh for non-root users.
+PREFIX ?= $(HOME)/.local
 MIN_COVERAGE ?= 80
 
 .PHONY: env install lint vuln test build install-bin ops-test check bump clean
@@ -47,6 +48,10 @@ install-bin: build
 	@mkdir -p "$(PREFIX)/bin"
 	@install -m 0755 $(BIN_PATH) "$(PREFIX)/bin/$(BIN_NAME)"
 	@"$(PREFIX)/bin/$(BIN_NAME)" --version
+	@case ":$$PATH:" in \
+		*":$(PREFIX)/bin:"*) ;; \
+		*) echo "warning: $(PREFIX)/bin is not in your PATH; add it to run '$(BIN_NAME)' from anywhere" >&2 ;; \
+	esac
 
 ops-test:
 	@bash scripts/operations.test.sh

@@ -38,9 +38,9 @@ go install github.com/MrZeack/lok/cmd/lok@latest
 Requisitos: Go (`go.mod`).
 
 ```sh
-make install
+make install       # valida Go y descarga dependencias
 make check
-make install-bin
+make install-bin   # instala el binario en ~/.local/bin (PREFIX=/ruta para cambiarlo)
 ```
 
 ## Uso rápido

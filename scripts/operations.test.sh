@@ -44,6 +44,16 @@ if [ -d .github/workflows ]; then
   fi
 fi
 
+echo "Checking install-bin defaults to ~/.local/bin like install.sh and warns off PATH..."
+make -n install-bin HOME=/fake-home 2>/dev/null | grep -q '/fake-home/.local/bin/lok' \
+  || fail "install-bin must default to \$HOME/.local/bin"
+BIN_TMP="$(mktemp -d)"
+make -s install-bin PREFIX="$BIN_TMP" PATH="/usr/bin:/bin:$(dirname "$(command -v go)")" > "$BIN_TMP/out" 2>&1 \
+  || fail "install-bin failed with custom PREFIX"
+[ -x "$BIN_TMP/bin/lok" ] || fail "install-bin did not install into PREFIX/bin"
+grep -q "not in your PATH" "$BIN_TMP/out" || fail "install-bin must warn when PREFIX/bin is not in PATH"
+rm -rf "$BIN_TMP"
+
 echo "Checking bump.sh error guards in isolated temp repo (REL-2)..."
 TMP_REPO="$(mktemp -d)"
 trap 'rm -rf "$TMP_REPO"' EXIT
