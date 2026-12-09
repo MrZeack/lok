@@ -88,7 +88,7 @@ lok init
 | `lok init [--namespace <ns>]` | Crea `lok.yaml` inicial en el directorio actual |
 | `lok version` / `--version` | Muestra la versión leída de `VERSION` |
 
-Flags comunes: `-n/--namespace`, `-f/--file` (repetible en `run`/`list`), `--format` (`env|json|yaml|ini`), `-c/--config`, `--no-config`, `--no-keyring`, `--keyring`, `--no-redact` (en `run`).
+Flags comunes: `-n/--namespace`, `-f/--file` (repetible en `run`/`list`), `--format` (`env|json|yaml|ini`), `-c/--config`, `--no-config`, `--no-keyring`, `--keyring`.
 
 ## Configuración de proyecto (`lok.yaml`)
 
@@ -123,7 +123,7 @@ Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden
 
 ## Limitaciones conocidas
 
-- **Secretos en memoria del proceso hijo:** una vez inyectados en el entorno del subproceso, un proceso malicioso podría escribir el secreto a disco, enviarlo por red o transformarlo con codificaciones no estándar (p. ej. hex/rot13) que la redacción de `stdout`/`stderr` no intercepta.
+- **`run` entrega el plaintext al comando elegido:** quien decide el comando (una persona o un agente) puede escribir el secreto a disco, enviarlo por red o transformarlo (p. ej. `| rev`, hex) para que la redacción no lo intercepte. La redacción evita fugas accidentales en `stdout`/`stderr`; no es un límite frente a quien elige el comando.
 - **Valores muy cortos (< 4 bytes):** no se redactan en `stdout`/`stderr` para evitar falsos positivos con flags como `DEBUG=1`.
 - **Keyring en entornos Linux sin D-Bus:** entornos headless/contenedores sin Secret Service no pueden acceder al keyring del SO; usa `-f <archivo>` o `keyring: false` en `lok.yaml`.
 - **Firma nativa macOS/Windows:** los artefactos de release incluyen `SHA256SUMS` y atestación de procedencia de GitHub Actions, pero aún no están firmados/notarizados con certificados Apple Developer ID ni Windows Authenticode ([D-1](docs/DEFERRED-DECISIONS.md#d-1-firma-y-notarización-nativa-de-binarios-macos-y-windows)).

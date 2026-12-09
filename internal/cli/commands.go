@@ -24,7 +24,6 @@ func (a *App) cmdRun(ctx context.Context, args []string) int {
 
 	var cf commonFlags
 	registerCommonFlags(fs, &cf, true)
-	noRedact := fs.Bool("no-redact", false, "disable stdout/stderr secret redaction")
 
 	// Split explicitly at "--" if present so child flags are untouched.
 	var flagArgs, cmdArgs []string
@@ -63,7 +62,6 @@ func (a *App) cmdRun(ctx context.Context, args []string) int {
 		Stdin:          a.Stdin,
 		Stdout:         a.Stdout,
 		Stderr:         a.Stderr,
-		DisableRedact:  *noRedact,
 		ForwardSignals: true,
 	})
 	if err != nil {

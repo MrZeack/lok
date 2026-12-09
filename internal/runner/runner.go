@@ -24,7 +24,6 @@ type Options struct {
 	Stdin          io.Reader
 	Stdout         io.Writer
 	Stderr         io.Writer
-	DisableRedact  bool
 	ForwardSignals bool
 }
 
@@ -90,7 +89,7 @@ func Run(ctx context.Context, opts Options) (int, error) {
 	var outRedactor, errRedactor *Redactor
 	cmdStdout := stdout
 	cmdStderr := stderr
-	if !opts.DisableRedact && len(opts.Secrets) > 0 {
+	if len(opts.Secrets) > 0 {
 		outRedactor = NewRedactor(stdout, opts.Secrets)
 		errRedactor = NewRedactor(stderr, opts.Secrets)
 		cmdStdout = outRedactor

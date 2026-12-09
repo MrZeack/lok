@@ -243,3 +243,27 @@ func TestFileOperationsAndRunShorthandRedaction(t *testing.T) {
 		t.Fatalf("lok run with lok.yaml stdout = %q", h.stdout.String())
 	}
 }
+
+func TestRunRejectsNoRedactFlag(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX sh test")
+	}
+	h := newHarness(t)
+	envPath := filepath.Join(h.dir, ".env")
+	raw := "env_super_secret_no_redact"
+	if code := h.run(raw+"\n", "set", "-f", envPath, "API_KEY"); code != 0 {
+		t.Fatalf("set env failed: %s", h.stderr.String())
+	}
+
+	for _, args := range [][]string{
+		{"run", "--no-redact", "-f", envPath, "--", "printenv", "API_KEY"},
+		{"--no-redact", "-f", envPath, "--", "printenv", "API_KEY"},
+	} {
+		if code := h.run("", args...); code == 0 {
+			t.Fatalf("%v: expected --no-redact to be rejected", args)
+		}
+		if strings.Contains(h.stdout.String()+h.stderr.String(), raw) {
+			t.Fatalf("%v: leaked raw secret", args)
+		}
+	}
+}
