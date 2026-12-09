@@ -1,0 +1,205 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate tag and checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Verify tag matches VERSION and belongs to main
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          TAG_VER="${TAG#v}"
+          MANIFEST_VER="$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG_VER" != "$MANIFEST_VER" ]; then
+            echo "error: tag '${TAG}' does not match VERSION '${MANIFEST_VER}'" >&2
+            exit 1
+          fi
+          git fetch origin main --depth=1 || true
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "error: tagged commit $GITHUB_SHA is not on main" >&2
+            exit 1
+          fi
+          echo "version=${MANIFEST_VER}" >> "$GITHUB_OUTPUT"
+          if echo "$MANIFEST_VER" | grep -q "-"; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run full quality gate
+        run: make check
+
+  build:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: darwin
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: linux
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+            archive: zip
+          - goos: windows
+            goarch: arm64
+            ext: ".exe"
+            archive: zip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Build and package explicit artifact allowlist
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          EXT: ${{ matrix.ext }}
+          ARCHIVE_FMT: ${{ matrix.archive }}
+        run: |
+          mkdir -p staging release-artifacts
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "staging/lok${EXT}" ./cmd/lok
+          cp LICENSE README.md staging/
+
+          ARCHIVE_NAME="lok-${VERSION}-${GOOS}-${GOARCH}.${ARCHIVE_FMT}"
+          if [ "$ARCHIVE_FMT" = "tar.gz" ]; then
+            tar -czf "release-artifacts/${ARCHIVE_NAME}" -C staging "lok${EXT}" LICENSE README.md
+            # Verify archive allowlist contains no source, tests, or secrets.
+            tar -tzf "release-artifacts/${ARCHIVE_NAME}" | grep -Ev "^(lok|LICENSE|README\.md)$" && exit 1 || true
+          else
+            (cd staging && zip -q "../release-artifacts/${ARCHIVE_NAME}" "lok${EXT}" LICENSE README.md)
+            unzip -Z1 "release-artifacts/${ARCHIVE_NAME}" | grep -Ev "^(lok\.exe|LICENSE|README\.md)$" && exit 1 || true
+          fi
+
+          # Smoke-test extracted binary in a clean directory outside the repo when runnable on host.
+          if [ "$GOOS" = "linux" ] && [ "$GOARCH" = "amd64" ]; then
+            clean_dir="$(mktemp -d)"
+            tar -xzf "release-artifacts/${ARCHIVE_NAME}" -C "$clean_dir"
+            got="$("$clean_dir/lok" --version)"
+            if [ "$got" != "lok ${VERSION}" ]; then
+              echo "error: extracted binary reported '$got', want 'lok ${VERSION}'" >&2
+              exit 1
+            fi
+            rm -rf "$clean_dir"
+          fi
+
+      - name: Upload platform archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lok-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: release-artifacts/*
+          if-no-files-found: error
+
+  publish:
+    name: Attest and publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS
+        run: |
+          cd dist-release
+          sha256sum lok-* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      # DEFERRED(D-1): OS native code signing/notarization (Apple Developer ID & Authenticode)
+      # will be added here once signing certificates are provisioned; build provenance attestation
+      # and SHA256SUMS provide cryptographic integrity verification in the meantime.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist-release/*
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release v${VERSION}" > release-notes.md
+          fi
+
+      - name: Create draft release, upload verified assets, and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [ "$PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$TAG" dist-release/* \
+            --draft \
+            --title "$TAG" \
+            --notes-file release-notes.md \
+            $PRERELEASE_FLAG
+          gh release edit "$TAG" --draft=false
