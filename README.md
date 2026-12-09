@@ -2,7 +2,7 @@
 
 CLI en Go para gestionar e inyectar secretos de forma segura en flujos con agentes de IA, soportando almacenes nativos del SO (macOS Keychain, Linux Secret Service, Windows Credential Manager) y archivos de configuración (`.env`, `.json`, `.yaml`/`.yml`, `.ini`/`.cfg`).
 
-**Estado:** MVP operativo (`v0.1.0`, pendiente de primer push/release tras autorización).
+**Estado:** pre-1.0; la versión vigente está en [`VERSION`](VERSION) y los cambios en el [changelog](CHANGELOG.md).
 
 ## Seguridad por defecto
 
@@ -25,7 +25,7 @@ Cada garantía cuenta con pruebas automatizadas en el repositorio:
 curl -fsSL https://raw.githubusercontent.com/MrZeack/lok/main/scripts/install.sh | sh
 ```
 
-Si `gh` está instalado, el script también verifica la atestación de procedencia (`gh attestation verify`); `LOK_REQUIRE_ATTESTATION=1` hace que falle si no puede verificarla. Variables opcionales: `LOK_VERSION=0.1.0`, `LOK_INSTALL_DIR=/usr/local/bin`.
+Si `gh` está instalado, el script también verifica la atestación de procedencia (`gh attestation verify`); `LOK_REQUIRE_ATTESTATION=1` hace que falle si no puede verificarla. Variables opcionales: `LOK_VERSION=X.Y.Z`, `LOK_INSTALL_DIR=/usr/local/bin`.
 
 ### Go install
 
