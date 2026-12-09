@@ -296,23 +296,18 @@ func matchKeyPattern(pattern, key string) bool {
 }
 
 func writeFileAtomic(targetPath string, content []byte) error {
-	resolved := targetPath
-	perm := os.FileMode(0o600)
+	const perm = os.FileMode(0o600)
 
 	if info, err := os.Lstat(targetPath); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
-			if realPath, err := filepath.EvalSymlinks(targetPath); err == nil {
-				resolved = realPath
-				if realInfo, err := os.Stat(realPath); err == nil {
-					perm = realInfo.Mode().Perm()
-				}
-			}
-		} else {
-			perm = info.Mode().Perm()
+			return fmt.Errorf("refusing to write secrets through symlink %q", targetPath)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("refusing to write secrets to non-regular file %q", targetPath)
 		}
 	}
 
-	dir := filepath.Dir(resolved)
+	dir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create directory %q: %w", dir, err)
 	}
@@ -344,8 +339,8 @@ func writeFileAtomic(targetPath string, content []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temp file: %w", err)
 	}
-	if err := os.Rename(tmpPath, resolved); err != nil {
-		return fmt.Errorf("replace %q: %w", resolved, err)
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		return fmt.Errorf("replace %q: %w", targetPath, err)
 	}
 	cleanup = false
 	return nil

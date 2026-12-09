@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `set`/`gen`/`rm -f` rechazan escribir a través de symlinks y dejan el archivo en `0600` en vez de conservar permisos más abiertos.
 - El descubrimiento de `lok.yaml` se detiene en la raíz del repositorio o `$HOME` y rechaza archivos de otro usuario o escribibles por grupo/otros.
 - `run` rechaza secretos que se inyectarían como variables que controlan la ejecución (`PATH`, `BASH_ENV`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `GIT_*`…).
 

@@ -15,7 +15,7 @@ Cada garantía cuenta con pruebas automatizadas en el repositorio:
 - **Redacción automática de salida:** `lok -- <cmd>` inyecta los secretos como variables de entorno y reemplaza cualquier aparición en `stdout`/`stderr` (valor crudo, Base64 o URL-encoded, para secretos ≥ 4 bytes / ≥ 6 bytes codificados) por `[REDACTED:<ENV_NAME>]`, mostrando solo el nombre de la llave.
 - **Sin variables que controlen la ejecución:** `run` se niega a arrancar si algún secreto se inyectaría como `PATH`, `HOME`, `BASH_ENV`, `NODE_OPTIONS`, `PYTHONPATH`, `LD_*`, `DYLD_*`, `GIT_*`, `NPM_CONFIG_*` u otras variables que cambian qué código ejecuta el hijo; renombra esas llaves.
 - **Listado sin cargar valores:** en keyring del SO, `lok list` lee únicamente el índice de nombres de llaves (`__lok_index__`) sin leer los valores de los secretos; `lok list --json` serializa `secret.Entry`, que no contiene campo de valor.
-- **Escrituras atómicas:** las ediciones en archivos crean temporales con permisos restrictivos (`0600` para archivos nuevos, conservando permisos existentes) y reemplazan atómicamente con `rename`.
+- **Escrituras atómicas:** las ediciones en archivos crean un temporal `0600` y reemplazan atómicamente con `rename`; el archivo resultante queda siempre en `0600` y se rechaza escribir a través de symlinks.
 
 ## Instalación
 

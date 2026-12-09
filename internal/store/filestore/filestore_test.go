@@ -409,3 +409,53 @@ func TestFilestoreEdgeCasesAndErrorHandling(t *testing.T) {
 		t.Fatalf("expected ErrNotFound for missing INI key, got %v", err)
 	}
 }
+
+func TestWritesRefuseSymlinksAndNeverWidenPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX symlinks and permissions")
+	}
+	dir := t.TempDir()
+	outside := filepath.Join(dir, "outside.env")
+	if err := os.WriteFile(outside, []byte("PUBLIC=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, ".env")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	s, err := filestore.New(filestore.Options{Path: link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("API_KEY", "secret_through_link"); err == nil {
+		t.Fatalf("Set through symlink should fail")
+	}
+	if err := s.Delete("PUBLIC"); err == nil {
+		t.Fatalf("Delete through symlink should fail")
+	}
+	if data, _ := os.ReadFile(outside); string(data) != "PUBLIC=1\n" {
+		t.Fatalf("symlink target modified: %q", data)
+	}
+
+	shared := filepath.Join(dir, "shared.env")
+	if err := os.WriteFile(shared, []byte("PUBLIC=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	s, err = filestore.New(filestore.Options{Path: shared})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("API_KEY", "secret_value_123"); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	info, err := os.Stat(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("perm = %v, want 0600", perm)
+	}
+}
