@@ -15,7 +15,7 @@
 
 ## Decisiones tomadas
 
-- **2026-12-08 · `get` siempre enmascarado y revelado con doble confirmación:** evita exposición accidental a agentes de IA y humanos; el revelado requiere TTY real y dos confirmaciones independientes.
+- **2026-12-08 · `get` siempre enmascarado y revelado con doble confirmación:** evita exposición accidental a agentes de IA y humanos; expone ≤ 1/6 del valor (`****` < 12, `****ab` de 12 a 23 con 2 caracteres finales, `sk****f2` desde 24) y el revelado requiere TTY real, dos confirmaciones y diálogo nativo.
 - **2026-12-08 · Doble backend (archivos + keyring SO) en lectura y escritura:** cubre secretos gestionados por `lok` en el keyring del SO y proyectos existentes con `.env`, `.json`, `.yaml` o `.ini`.
 - **2026-12-08 · `zalando/go-keyring` (`CGO_ENABLED=0`):** en macOS usa `/usr/bin/security -i` por stdin (sin exponer secretos en argv/`ps`) y permite cross-compilation pura en Go para macOS, Linux y Windows.
 - **2026-12-08 · Índice `__lok_index__` con nombre y longitud en keyring + tabla compacta en `list`:** `lok list` muestra `KEY` (con `-> ENV` solo cuando difiere), `LENGTH` y `SOURCE` sin columnas redundantes (`ENV`/`BACKEND`) y sin leer valores de secretos del keyring.

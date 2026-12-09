@@ -100,12 +100,12 @@ func TestMaskNeverRevealsFullSecret(t *testing.T) {
 		{"len 6", "abcdef", "****"},
 		{"len 7", "abcdefg", "****"},
 		{"len 11", "0123456789a", "****"},
-		{"len 12", "0123456789ab", "0****b"},
-		{"len 17", "sk_live_123456789", "s****9"},
-		{"len 23", "sk_live_123456789abcdef", "s****f"},
+		{"len 12", "0123456789ab", "****ab"},
+		{"len 17", "sk_live_123456789", "****89"},
+		{"len 23", "sk_live_123456789abcdef", "****ef"},
 		{"len 24", "sk_live_123456789abcdefg", "sk****fg"},
 		{"long api key", "sk_live_super_secret_token_a9f2", "sk****f2"},
-		{"utf8 runes", "áéíóú1234567890ñü", "á****ü"},
+		{"utf8 runes", "áéíóú1234567890ñü", "****ñü"},
 		{"control chars sanitized", "\x1b[31msecretvalue12345678\n", "?[****8?"},
 	}
 	for _, tc := range cases {
@@ -237,9 +237,16 @@ func TestIsDangerousEnvName(t *testing.T) {
 func TestMaskRevealsAtMostOneSixthOfSecret(t *testing.T) {
 	for n := 1; n <= 200; n++ {
 		value := strings.Repeat("x", n)
-		revealed := len([]rune(secret.Mask(value))) - len("****")
+		masked := secret.Mask(value)
+		revealed := len([]rune(masked)) - len("****")
 		if revealed*6 > n {
 			t.Fatalf("Mask of %d chars reveals %d chars (> 1/6)", n, revealed)
+		}
+		if n >= 12 {
+			_, suffix, ok := strings.Cut(masked, "****")
+			if !ok || len([]rune(suffix)) < 2 {
+				t.Fatalf("Mask of %d chars = %q, want at least 2 trailing chars", n, masked)
+			}
 		}
 	}
 }

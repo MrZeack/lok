@@ -124,6 +124,7 @@ func ToEnvName(key string) (string, error) {
 }
 
 // Mask returns a short masked preview that never exposes more than one sixth of the secret.
+// Whenever characters are revealed (len >= 12), at least 2 trailing characters are shown.
 func Mask(value string) string {
 	runes := []rune(value)
 	n := len(runes)
@@ -131,19 +132,21 @@ func Mask(value string) string {
 		return "(empty)"
 	}
 
-	// Reveal at most one sixth of the secret, split between both ends.
-	var edge int
+	// Reveal at most one sixth of the secret, prioritizing 2 trailing characters for identification.
+	var prefixLen, suffixLen int
 	switch {
 	case n < 12:
 		return "****"
 	case n < 24:
-		edge = 1
+		prefixLen = 0
+		suffixLen = 2
 	default:
-		edge = 2
+		prefixLen = 2
+		suffixLen = 2
 	}
 
-	prefix := sanitizePreviewRunes(runes[:edge])
-	suffix := sanitizePreviewRunes(runes[n-edge:])
+	prefix := sanitizePreviewRunes(runes[:prefixLen])
+	suffix := sanitizePreviewRunes(runes[n-suffixLen:])
 	return prefix + "****" + suffix
 }
 

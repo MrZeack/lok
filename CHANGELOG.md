@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `lok get` enmascara valores de 12 a 23 caracteres mostrando los últimos 2 caracteres (`****ab`) en lugar de 1 al inicio y 1 al final (`a****b`), manteniendo el límite de ≤ 1/6 expuesto y garantizando al menos 2 caracteres finales desde 12 caracteres (`sk****f2` desde 24).
 - `lok list` muestra una tabla compacta con `KEY` (mostrando `key -> ENV` solo cuando difiere), `LENGTH` (en caracteres) y `SOURCE`, eliminando las columnas redundantes `ENV` y `BACKEND`. El índice del keyring (`__lok_index__`) guarda nombre y longitud (migrando índices heredados sin perder compatibilidad) y `list --json` incluye el campo `length` sin exponer valores.
 
 ### Fixed
