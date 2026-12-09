@@ -120,6 +120,18 @@ func TestBinaryEndToEndAcrossConfigFormats(t *testing.T) {
 		t.Fatalf("non-TTY reveal leaked secret")
 	}
 
+	// List table shows compact KEY, LENGTH, SOURCE without redundant ENV/BACKEND columns.
+	out, errOut, code = runLok(bin, dir, "", "list", "-f", envFile, "-f", jsonFile)
+	if code != 0 {
+		t.Fatalf("list table failed: code=%d stderr=%s", code, errOut)
+	}
+	if strings.Contains(out, envSecret) || strings.Contains(out, jsonSecret) {
+		t.Fatalf("list table leaked secret value")
+	}
+	if !strings.Contains(out, "KEY") || !strings.Contains(out, "LENGTH") || !strings.Contains(out, "SOURCE") || !strings.Contains(out, "db.password -> DB_PASSWORD") {
+		t.Fatalf("unexpected list table:\n%s", out)
+	}
+
 	// List JSON returns all keys across all 4 files with zero secret values.
 	out, errOut, code = runLok(bin, dir, "", "list", "--json", "-f", envFile, "-f", jsonFile, "-f", yamlFile, "-f", iniFile)
 	if code != 0 {

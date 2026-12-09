@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MrZeack/lok/internal/secret"
 	"github.com/MrZeack/lok/internal/store"
@@ -161,6 +162,7 @@ func (s *Store) Get(key string) (secret.Secret, error) {
 				Entry: secret.Entry{
 					Key:     kv.key,
 					EnvName: envName,
+					Length:  utf8.RuneCountInString(kv.value),
 					Source:  s.Name(),
 					Backend: s.Backend(),
 				},
@@ -248,6 +250,7 @@ func (s *Store) LoadAll() ([]secret.Secret, error) {
 			Entry: secret.Entry{
 				Key:     kv.key,
 				EnvName: envName,
+				Length:  utf8.RuneCountInString(kv.value),
 				Source:  s.Name(),
 				Backend: s.Backend(),
 			},

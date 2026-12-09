@@ -14,7 +14,7 @@ Cada garantía cuenta con pruebas automatizadas en el repositorio:
 - **Generación sin imprimir plaintext:** `lok gen <KEY>` genera valores con `crypto/rand`, los guarda directamente y solo muestra la vista enmascarada.
 - **Redacción automática de salida:** `lok -- <cmd>` inyecta los secretos como variables de entorno y reemplaza cualquier aparición en `stdout`/`stderr` (valor crudo, Base64 o URL-encoded, para secretos ≥ 4 bytes / ≥ 6 bytes codificados) por `[REDACTED:<ENV_NAME>]`, mostrando solo el nombre de la llave.
 - **Sin variables que controlen la ejecución:** `run` se niega a arrancar si algún secreto se inyectaría como `PATH`, `HOME`, `BASH_ENV`, `NODE_OPTIONS`, `PYTHONPATH`, `LD_*`, `DYLD_*`, `GIT_*`, `NPM_CONFIG_*` u otras variables que cambian qué código ejecuta el hijo; renombra esas llaves.
-- **Listado sin cargar valores:** en keyring del SO, `lok list` lee únicamente el índice de nombres de llaves (`__lok_index__`) sin leer los valores de los secretos; `lok list --json` serializa `secret.Entry`, que no contiene campo de valor.
+- **Listado sin exponer valores:** `lok list` muestra únicamente `KEY` (agregando `-> ENV` solo cuando difiere, p. ej. `db.password -> DB_PASSWORD`), `LENGTH` (longitud en caracteres) y `SOURCE`. En keyring del SO lee solo el índice de metadatos (`__lok_index__`) sin leer valores; `lok list --json` serializa `secret.Entry`, que no contiene campo de valor.
 - **Escrituras atómicas:** las ediciones en archivos crean un temporal `0600` y reemplazan atómicamente con `rename`; el archivo resultante queda siempre en `0600` y se rechaza escribir a través de symlinks.
 
 ## Instalación
@@ -84,7 +84,7 @@ lok init
 | `lok set [flags] <KEY>` | Guarda un secreto desde TTY sin eco o `stdin` |
 | `lok gen [flags] <KEY>` | Genera y guarda un secreto aleatorio (`urlsafe`, `hex`, `base64`, `alnum`, `ascii`, `uuid`) |
 | `lok get [flags] <KEY>` | Muestra vista parcial enmascarada (`--reveal` solo TTY + doble confirmación) |
-| `lok list [flags]` | Lista `KEY`, `ENV`, `BACKEND` y `SOURCE` (`--json` disponible) |
+| `lok list [flags]` | Lista `KEY` (`key -> ENV` solo si difiere), `LENGTH` y `SOURCE` (`--json` disponible) |
 | `lok rm [flags] <KEY>` | Elimina una llave del keyring o archivo |
 | `lok init [--namespace <ns>]` | Crea `lok.yaml` inicial en el directorio actual |
 | `lok version` / `--version` | Muestra la versión leída de `VERSION` |

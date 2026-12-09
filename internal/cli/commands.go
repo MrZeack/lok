@@ -313,12 +313,26 @@ func (a *App) cmdList(args []string) int {
 	}
 
 	tw := tabwriter.NewWriter(a.Stdout, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "KEY\tENV\tBACKEND\tSOURCE")
+	_, _ = fmt.Fprintln(tw, "KEY\tLENGTH\tSOURCE")
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", e.Key, e.EnvName, e.Backend, e.Source)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", formatEntryKey(e), formatLength(e.Length), e.Source)
 	}
 	_ = tw.Flush()
 	return 0
+}
+
+func formatEntryKey(e secret.Entry) string {
+	if e.EnvName != "" && e.EnvName != e.Key {
+		return e.Key + " -> " + e.EnvName
+	}
+	return e.Key
+}
+
+func formatLength(n int) string {
+	if n == 1 {
+		return "1 char"
+	}
+	return fmt.Sprintf("%d chars", n)
 }
 
 func (a *App) cmdRm(args []string) int {

@@ -105,10 +105,25 @@ func TestKeyringListNeverReadsSecretValues(t *testing.T) {
 	if len(entries) != 1 || entries[0].Key != "OPENAI_API_KEY" || entries[0].EnvName != "OPENAI_API_KEY" {
 		t.Fatalf("unexpected entries: %+v", entries)
 	}
+	if entries[0].Length != len("sk_test_never_read_during_list") {
+		t.Fatalf("entry Length = %d, want %d", entries[0].Length, len("sk_test_never_read_during_list"))
+	}
 	for _, call := range spy.getCalls {
 		if !strings.HasSuffix(call, "/"+secret.ReservedIndexKey) {
 			t.Fatalf("List() touched secret value entry %q instead of only index", call)
 		}
+	}
+
+	// Overwriting an existing key updates its recorded length in the index.
+	if err := ks.Set("OPENAI_API_KEY", "short_val"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = ks.List()
+	if err != nil {
+		t.Fatalf("List after overwrite: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Length != len("short_val") {
+		t.Fatalf("updated Length = %d, want %d", entries[0].Length, len("short_val"))
 	}
 }
 
@@ -167,6 +182,29 @@ func TestKeyringDeletesEmptyIndexAndDefaultsNamespace(t *testing.T) {
 	}
 	if entries, err := ks.List(); err != nil || len(entries) != 0 {
 		t.Fatalf("expected empty List after deleting last key, got (%+v, %v)", entries, err)
+	}
+
+	// Legacy string-slice index (from v0.1/v0.2) resolves real length and migrates cleanly.
+	if err := mem.Set("lok:default", "LEGACY_KEY", "legacy_secret_value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.Set("lok:default", secret.ReservedIndexKey, `["LEGACY_KEY"]`); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := ks.List()
+	if err != nil {
+		t.Fatalf("List legacy index: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Key != "LEGACY_KEY" || entries[0].Length != len("legacy_secret_value") {
+		t.Fatalf("legacy List = %+v, want length %d", entries, len("legacy_secret_value"))
+	}
+	// Migrated index now contains length metadata without the secret value.
+	migratedRaw, err := mem.Get("lok:default", secret.ReservedIndexKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(migratedRaw, "legacy_secret_value") || !strings.Contains(migratedRaw, `"length":19`) {
+		t.Fatalf("unexpected migrated index: %s", migratedRaw)
 	}
 
 	// Corrupt index surfaces a clear error.

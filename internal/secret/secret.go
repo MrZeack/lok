@@ -37,6 +37,7 @@ var (
 type Entry struct {
 	Key     string `json:"key"`
 	EnvName string `json:"env_name"`
+	Length  int    `json:"length"`
 	Source  string `json:"source"`
 	Backend string `json:"backend"`
 }

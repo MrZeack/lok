@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `lok list` muestra una tabla compacta con `KEY` (mostrando `key -> ENV` solo cuando difiere), `LENGTH` (en caracteres) y `SOURCE`, eliminando las columnas redundantes `ENV` y `BACKEND`. El índice del keyring (`__lok_index__`) guarda nombre y longitud (migrando índices heredados sin perder compatibilidad) y `list --json` incluye el campo `length` sin exponer valores.
+
 ### Fixed
 
 - `make install-bin` instala en `~/.local/bin` (como `install.sh`) en vez de `$(go env GOPATH)/bin`, y avisa si el destino no está en el `PATH`.

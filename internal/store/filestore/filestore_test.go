@@ -123,6 +123,16 @@ func TestEnvFileRoundTripPreservesCommentsAndOrder(t *testing.T) {
 	if len(entries) != 4 {
 		t.Fatalf("len(entries) = %d, want 4 (%+v)", len(entries), entries)
 	}
+	byKey := map[string]int{}
+	for _, e := range entries {
+		byKey[e.Key] = e.Length
+	}
+	if byKey["API_KEY"] != len("sk_live_abc123456789") {
+		t.Fatalf("API_KEY length = %d, want %d", byKey["API_KEY"], len("sk_live_abc123456789"))
+	}
+	if byKey["DB_PASS"] != len("new secret #1") {
+		t.Fatalf("DB_PASS length = %d, want %d", byKey["DB_PASS"], len("new secret #1"))
+	}
 }
 
 func TestJSONNestedKeysRoundTripAndPermissions(t *testing.T) {

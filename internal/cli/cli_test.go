@@ -135,7 +135,25 @@ func TestSetGetNeverRevealsListAndRmInKeyring(t *testing.T) {
 		t.Fatalf("revealed value = %q, want %q", h.stdout.String(), raw)
 	}
 
-	// List JSON returns key metadata without values.
+	// List table shows compact KEY, LENGTH, SOURCE without redundant ENV/BACKEND columns.
+	if code := h.run("", "list"); code != 0 {
+		t.Fatalf("list failed: %s", h.stderr.String())
+	}
+	tableOut := h.stdout.String()
+	if strings.Contains(tableOut, raw) {
+		t.Fatalf("list table leaked secret value")
+	}
+	if !strings.Contains(tableOut, "KEY") || !strings.Contains(tableOut, "LENGTH") || !strings.Contains(tableOut, "SOURCE") {
+		t.Fatalf("list table missing expected headers:\n%s", tableOut)
+	}
+	if strings.Contains(tableOut, "ENV") || strings.Contains(tableOut, "BACKEND") {
+		t.Fatalf("list table should not include redundant ENV/BACKEND columns:\n%s", tableOut)
+	}
+	if !strings.Contains(tableOut, "32 chars") || strings.Contains(tableOut, "API_KEY -> API_KEY") {
+		t.Fatalf("list table unexpected format:\n%s", tableOut)
+	}
+
+	// List JSON returns key metadata with length and without values.
 	if code := h.run("", "list", "--json"); code != 0 {
 		t.Fatalf("list --json failed: %s", h.stderr.String())
 	}
@@ -146,7 +164,7 @@ func TestSetGetNeverRevealsListAndRmInKeyring(t *testing.T) {
 	if err := json.Unmarshal(h.stdout.Bytes(), &entries); err != nil {
 		t.Fatalf("invalid list JSON: %v", err)
 	}
-	if len(entries) != 1 || entries[0].Key != "API_KEY" {
+	if len(entries) != 1 || entries[0].Key != "API_KEY" || entries[0].Length != len(raw) {
 		t.Fatalf("unexpected entries: %+v", entries)
 	}
 
@@ -212,6 +230,21 @@ func TestFileOperationsAndRunShorthandRedaction(t *testing.T) {
 	}
 	if strings.TrimSpace(h.stdout.String()) != secret.Mask("yaml_super_secret_111") {
 		t.Fatalf("get yaml = %q", h.stdout.String())
+	}
+
+	// List shows `db.password -> DB_PASSWORD` only when key differs from env name, plus length.
+	if code := h.run("", "list", "-f", envPath, "-f", yamlPath); code != 0 {
+		t.Fatalf("list files failed: %s", h.stderr.String())
+	}
+	listOut := h.stdout.String()
+	if !strings.Contains(listOut, "db.password -> DB_PASSWORD") {
+		t.Fatalf("expected mapped nested key in list output:\n%s", listOut)
+	}
+	if strings.Contains(listOut, "API_KEY -> API_KEY") {
+		t.Fatalf("flat key should not duplicate env name:\n%s", listOut)
+	}
+	if !strings.Contains(listOut, "21 chars") || !strings.Contains(listOut, "20 chars") {
+		t.Fatalf("expected lengths in list output:\n%s", listOut)
 	}
 
 	// Run shorthand `lok -f ... -- <cmd>` injects env vars and redacts stdout with key name only.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"unicode/utf8"
 
 	gokeyring "github.com/zalando/go-keyring"
 
@@ -126,6 +127,11 @@ func New(namespace string, provider Provider) (*Store, error) {
 func (s *Store) Name() string    { return "keyring:" + s.namespace }
 func (s *Store) Backend() string { return "keyring" }
 
+type indexEntry struct {
+	Key    string `json:"key"`
+	Length int    `json:"length"`
+}
+
 func (s *Store) Get(key string) (secret.Secret, error) {
 	if err := secret.ValidateKey(key); err != nil {
 		return secret.Secret{}, err
@@ -142,6 +148,7 @@ func (s *Store) Get(key string) (secret.Secret, error) {
 		Entry: secret.Entry{
 			Key:     key,
 			EnvName: envName,
+			Length:  utf8.RuneCountInString(val),
 			Source:  s.Name(),
 			Backend: s.Backend(),
 		},
@@ -156,14 +163,32 @@ func (s *Store) Set(key, value string) error {
 	if err := s.provider.Set(s.service, key, value); err != nil {
 		return fmt.Errorf("store %q in keyring (%s): %w", key, s.namespace, err)
 	}
-	keys, err := s.readIndex()
+	items, err := s.readIndex()
 	if err != nil {
 		return err
 	}
-	if !containsString(keys, key) {
-		keys = append(keys, key)
-		sort.Strings(keys)
-		if err := s.writeIndex(keys); err != nil {
+	length := utf8.RuneCountInString(value)
+	updated := false
+	found := false
+	for i := range items {
+		if items[i].Key == key {
+			found = true
+			if items[i].Length != length {
+				items[i].Length = length
+				updated = true
+			}
+			break
+		}
+	}
+	if !found {
+		items = append(items, indexEntry{Key: key, Length: length})
+		sort.Slice(items, func(i, j int) bool {
+			return items[i].Key < items[j].Key
+		})
+		updated = true
+	}
+	if updated {
+		if err := s.writeIndex(items); err != nil {
 			return err
 		}
 	}
@@ -177,18 +202,18 @@ func (s *Store) Delete(key string) error {
 	if err := s.provider.Delete(s.service, key); err != nil {
 		return err
 	}
-	keys, err := s.readIndex()
+	items, err := s.readIndex()
 	if err != nil {
 		return err
 	}
-	filtered := make([]string, 0, len(keys))
+	filtered := make([]indexEntry, 0, len(items))
 	changed := false
-	for _, k := range keys {
-		if k == key {
+	for _, item := range items {
+		if item.Key == key {
 			changed = true
 			continue
 		}
-		filtered = append(filtered, k)
+		filtered = append(filtered, item)
 	}
 	if changed {
 		if err := s.writeIndex(filtered); err != nil {
@@ -198,21 +223,43 @@ func (s *Store) Delete(key string) error {
 	return nil
 }
 
-// List reads only the key-name index and never reads secret values from the keyring.
+// List reads only the key metadata index (names and lengths) and never reads secret values,
+// except once when migrating a legacy string-slice index from earlier versions.
 func (s *Store) List() ([]secret.Entry, error) {
-	keys, err := s.readIndex()
+	items, legacy, err := s.readIndexWithMeta()
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]secret.Entry, 0, len(keys))
-	for _, key := range keys {
-		envName, err := secret.ToEnvName(key)
+	if legacy && len(items) > 0 {
+		migrated := make([]indexEntry, 0, len(items))
+		for _, item := range items {
+			val, err := s.provider.Get(s.service, item.Key)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			migrated = append(migrated, indexEntry{
+				Key:    item.Key,
+				Length: utf8.RuneCountInString(val),
+			})
+		}
+		items = migrated
+		if err := s.writeIndex(items); err != nil {
+			return nil, err
+		}
+	}
+	entries := make([]secret.Entry, 0, len(items))
+	for _, item := range items {
+		envName, err := secret.ToEnvName(item.Key)
 		if err != nil {
 			continue
 		}
 		entries = append(entries, secret.Entry{
-			Key:     key,
+			Key:     item.Key,
 			EnvName: envName,
+			Length:  item.Length,
 			Source:  s.Name(),
 			Backend: s.Backend(),
 		})
@@ -221,13 +268,13 @@ func (s *Store) List() ([]secret.Entry, error) {
 }
 
 func (s *Store) LoadAll() ([]secret.Secret, error) {
-	keys, err := s.readIndex()
+	items, err := s.readIndex()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]secret.Secret, 0, len(keys))
-	for _, key := range keys {
-		sec, err := s.Get(key)
+	out := make([]secret.Secret, 0, len(items))
+	for _, item := range items {
+		sec, err := s.Get(item.Key)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -239,31 +286,48 @@ func (s *Store) LoadAll() ([]secret.Secret, error) {
 	return out, nil
 }
 
-func (s *Store) readIndex() ([]string, error) {
-	raw, err := s.provider.Get(s.service, secret.ReservedIndexKey)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read keyring index (%s): %w", s.namespace, err)
-	}
-	var keys []string
-	if err := json.Unmarshal([]byte(raw), &keys); err != nil {
-		return nil, fmt.Errorf("decode keyring index (%s): %w", s.namespace, err)
-	}
-	sort.Strings(keys)
-	return keys, nil
+func (s *Store) readIndex() ([]indexEntry, error) {
+	items, _, err := s.readIndexWithMeta()
+	return items, err
 }
 
-func (s *Store) writeIndex(keys []string) error {
-	if len(keys) == 0 {
+func (s *Store) readIndexWithMeta() ([]indexEntry, bool, error) {
+	raw, err := s.provider.Get(s.service, secret.ReservedIndexKey)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("read keyring index (%s): %w", s.namespace, err)
+	}
+	var items []indexEntry
+	if err := json.Unmarshal([]byte(raw), &items); err == nil {
+		sort.Slice(items, func(i, j int) bool {
+			return items[i].Key < items[j].Key
+		})
+		return items, false, nil
+	}
+	// Backward compatibility for plain string-slice indexes (v0.1/v0.2).
+	var legacyKeys []string
+	if err := json.Unmarshal([]byte(raw), &legacyKeys); err != nil {
+		return nil, false, fmt.Errorf("decode keyring index (%s): %w", s.namespace, err)
+	}
+	sort.Strings(legacyKeys)
+	items = make([]indexEntry, len(legacyKeys))
+	for i, k := range legacyKeys {
+		items[i] = indexEntry{Key: k}
+	}
+	return items, true, nil
+}
+
+func (s *Store) writeIndex(items []indexEntry) error {
+	if len(items) == 0 {
 		err := s.provider.Delete(s.service, secret.ReservedIndexKey)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil
 		}
 		return err
 	}
-	encoded, err := json.Marshal(keys)
+	encoded, err := json.Marshal(items)
 	if err != nil {
 		return fmt.Errorf("encode keyring index (%s): %w", s.namespace, err)
 	}
@@ -271,13 +335,4 @@ func (s *Store) writeIndex(keys []string) error {
 		return fmt.Errorf("write keyring index (%s): %w", s.namespace, err)
 	}
 	return nil
-}
-
-func containsString(list []string, target string) bool {
-	for _, item := range list {
-		if item == target {
-			return true
-		}
-	}
-	return false
 }
