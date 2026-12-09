@@ -287,3 +287,14 @@ func TestDiscoveredConfigWritableByOthersIsRejected(t *testing.T) {
 		t.Fatalf("stderr = %q", h.stderr.String())
 	}
 }
+
+func TestInitReportsWorkingDirectoryErrorReadably(t *testing.T) {
+	h := newHarness(t)
+	h.app.Getwd = func() (string, error) { return "", os.ErrPermission }
+	if code := h.run("", "init"); code == 0 {
+		t.Fatalf("expected init to fail when cwd is unavailable")
+	}
+	if strings.Contains(h.stderr.String(), "%!") || !strings.Contains(h.stderr.String(), "permission denied") {
+		t.Fatalf("stderr = %q", h.stderr.String())
+	}
+}

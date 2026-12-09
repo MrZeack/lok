@@ -367,7 +367,7 @@ func (a *App) cmdInit(args []string) int {
 
 	cwd, err := a.Getwd()
 	if err != nil {
-		return a.errorf("determine working directory: %w", err)
+		return a.errorf("determine working directory: %v", err)
 	}
 
 	targetPath := filepath.Join(cwd, "lok.yaml")
