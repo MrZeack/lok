@@ -267,3 +267,23 @@ func TestRunRejectsNoRedactFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoveredConfigWritableByOthersIsRejected(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permissions")
+	}
+	h := newHarness(t)
+	cfg := filepath.Join(h.dir, "lok.yaml")
+	if err := os.WriteFile(cfg, []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(cfg, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if code := h.run("", "list"); code == 0 {
+		t.Fatalf("expected list to refuse a world-writable discovered lok.yaml")
+	}
+	if !strings.Contains(h.stderr.String(), "writable by group or others") {
+		t.Fatalf("stderr = %q", h.stderr.String())
+	}
+}

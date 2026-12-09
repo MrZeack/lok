@@ -195,7 +195,7 @@ func (a *App) loadConfig(cf *commonFlags) (*config.Config, bool, error) {
 	if discovered == "" {
 		return config.Default(), false, nil
 	}
-	cfg, err := config.Load(discovered)
+	cfg, err := config.LoadDiscovered(discovered)
 	return cfg, true, err
 }
 

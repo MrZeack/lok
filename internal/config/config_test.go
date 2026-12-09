@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/MrZeack/lok/internal/config"
@@ -93,5 +94,57 @@ func TestLoadConfigDefaultsAndValidation(t *testing.T) {
 	}
 	if _, err := config.Load(unknownField); err == nil {
 		t.Fatalf("expected error for unknown config field")
+	}
+}
+
+func TestDiscoverStopsAtRepositoryRoot(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	nested := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "lok.yaml"), []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := config.Discover(nested)
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if found != "" {
+		t.Fatalf("Discover = %q, want no config above the repository root", found)
+	}
+
+	inRepo := filepath.Join(repo, ".lok.yaml")
+	if err := os.WriteFile(inRepo, []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if found, err = config.Discover(nested); err != nil || found != inRepo {
+		t.Fatalf("Discover = %q, %v; want %q", found, err, inRepo)
+	}
+}
+
+func TestLoadDiscoveredRejectsConfigWritableByOthers(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permissions")
+	}
+	path := filepath.Join(t.TempDir(), "lok.yaml")
+	if err := os.WriteFile(path, []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.LoadDiscovered(path); err != nil {
+		t.Fatalf("LoadDiscovered owned 0600 file: %v", err)
+	}
+	for _, mode := range []os.FileMode{0o620, 0o602} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := config.LoadDiscovered(path); err == nil {
+			t.Fatalf("LoadDiscovered accepted mode %v", mode)
+		}
 	}
 }

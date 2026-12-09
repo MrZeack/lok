@@ -13,6 +13,8 @@ import (
 	"github.com/MrZeack/lok/internal/secret"
 )
 
+const maxConfigBytes = 1 << 20
+
 var configFileNames = []string{"lok.yaml", ".lok.yaml", "lok.yml", ".lok.yml"}
 
 // FileSource declares a file-based secret source in lok.yaml.
@@ -70,13 +72,15 @@ func (c *Config) KeyringEnabled() bool {
 	return *c.Keyring
 }
 
-// Discover walks upward from startDir looking for lok.yaml or .lok.yaml.
+// Discover walks upward from startDir looking for lok.yaml or .lok.yaml, stopping at the
+// repository root (a directory containing .git) or the user's home directory.
 // Returns an empty string and nil error if no config file is found.
 func Discover(startDir string) (string, error) {
 	dir, err := filepath.Abs(startDir)
 	if err != nil {
 		return "", fmt.Errorf("resolve directory %q: %w", startDir, err)
 	}
+	home, _ := os.UserHomeDir()
 	for {
 		for _, name := range configFileNames {
 			candidate := filepath.Join(dir, name)
@@ -85,23 +89,36 @@ func Discover(startDir string) (string, error) {
 				return candidate, nil
 			}
 		}
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return "", nil
+		}
 		parent := filepath.Dir(dir)
-		if parent == dir {
+		if parent == dir || (home != "" && dir == filepath.Clean(home)) {
 			return "", nil
 		}
 		dir = parent
 	}
 }
 
-// Load reads and strictly validates a lok.yaml config file.
+// Load reads and strictly validates a lok.yaml config file chosen explicitly by the user.
 func Load(path string) (*Config, error) {
+	return load(path, false)
+}
+
+// LoadDiscovered is Load for an auto-discovered file: it also requires the file to be owned
+// by the current user and not writable by group or others.
+func LoadDiscovered(path string) (*Config, error) {
+	return load(path, true)
+}
+
+func load(path string, requireTrusted bool) (*Config, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve config path %q: %w", path, err)
 	}
-	data, err := os.ReadFile(absPath)
+	data, err := readConfigFile(absPath, requireTrusted)
 	if err != nil {
-		return nil, fmt.Errorf("read config %q: %w", path, err)
+		return nil, err
 	}
 
 	cfg := &Config{
@@ -140,4 +157,34 @@ func Load(path string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func readConfigFile(path string, requireTrusted bool) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config %q: %w", path, err)
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat config %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("config %q is not a regular file", path)
+	}
+	if requireTrusted {
+		if err := checkTrusted(path, info); err != nil {
+			return nil, err
+		}
+	}
+
+	data, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read config %q: %w", path, err)
+	}
+	if len(data) > maxConfigBytes {
+		return nil, fmt.Errorf("config %q exceeds %d bytes", path, maxConfigBytes)
+	}
+	return data, nil
 }

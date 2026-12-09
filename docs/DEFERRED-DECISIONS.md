@@ -19,3 +19,12 @@
 - **Retomar cuando:** el usuario autorice instalar `golangci-lint` o se agregue `.golangci.yml` con versión fijada en CI en el siguiente ciclo menor (`v0.2.0`).
 - **Riesgo si se olvida:** análisis estático menos estricto que una configuración completa de `golangci-lint` (aunque `go vet` y `gofmt` siguen activos en cada ejecución).
 - **Decide:** usuario.
+
+## D-4. Verificar propietario y ACL de lok.yaml descubierto en Windows
+
+- **Estado:** abierta (2026-12-08).
+- **Provisional:** `internal/config/trust_windows.go` acepta cualquier `lok.yaml` descubierto; en Windows solo protege el límite de búsqueda (raíz del repositorio o `$HOME`).
+- **Motivo:** leer el propietario y la DACL exige `golang.org/x/sys/windows` y pruebas en Windows que no hay en la máquina local.
+- **Retomar cuando:** antes de `v0.2.0` o cuando CI de Windows esté activo en el remoto.
+- **Riesgo si se olvida:** otro usuario local con permiso de escritura en un directorio ancestro puede plantar un `lok.yaml` que cargue sus archivos de secretos.
+- **Decide:** agente.

@@ -93,7 +93,7 @@ Flags comunes: `-n/--namespace`, `-f/--file` (repetible en `run`/`list`), `--for
 
 ## Configuración de proyecto (`lok.yaml`)
 
-`lok` busca `lok.yaml` o `.lok.yaml` hacia arriba desde el directorio actual. Nunca almacena valores de secretos:
+`lok` busca `lok.yaml` o `.lok.yaml` hacia arriba desde el directorio actual hasta la raíz del repositorio (directorio con `.git`) o `$HOME`, y rechaza un archivo descubierto que no sea del usuario actual o que el grupo u otros puedan escribir (en Windows aún no se verifica, [D-4](docs/DEFERRED-DECISIONS.md#d-4-verificar-propietario-y-acl-de-lokyaml-descubierto-en-windows)). Nunca almacena valores de secretos:
 
 ```yaml
 namespace: my-project
