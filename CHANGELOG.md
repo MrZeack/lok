@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/operations.test.sh` antepone el directorio del binario `go` activo a `/usr/bin:/bin` al probar `make install-bin`, evitando que Ubuntu use un `/usr/bin/go` antiguo cuando `GOTOOLCHAIN=local`.
+
 ## [0.3.0] - 2026-12-08
 
 ### Changed

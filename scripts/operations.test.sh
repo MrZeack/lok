@@ -48,8 +48,12 @@ echo "Checking install-bin defaults to ~/.local/bin like install.sh and warns of
 make -n install-bin HOME=/fake-home 2>/dev/null | grep -q '/fake-home/.local/bin/lok' \
   || fail "install-bin must default to \$HOME/.local/bin"
 BIN_TMP="$(mktemp -d)"
-make -s install-bin PREFIX="$BIN_TMP" PATH="/usr/bin:/bin:$(dirname "$(command -v go)")" > "$BIN_TMP/out" 2>&1 \
-  || fail "install-bin failed with custom PREFIX"
+GO_BIN_DIR="$(dirname "$(command -v go)")"
+if ! PATH="${GO_BIN_DIR}:/usr/bin:/bin" make -s install-bin PREFIX="$BIN_TMP" > "$BIN_TMP/out" 2>&1; then
+  cat "$BIN_TMP/out" >&2 || true
+  rm -rf "$BIN_TMP"
+  fail "install-bin failed with custom PREFIX"
+fi
 [ -x "$BIN_TMP/bin/lok" ] || fail "install-bin did not install into PREFIX/bin"
 grep -q "not in your PATH" "$BIN_TMP/out" || fail "install-bin must warn when PREFIX/bin is not in PATH"
 rm -rf "$BIN_TMP"
