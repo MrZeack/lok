@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - `get --reveal` exige aprobar un diálogo nativo del SO tras las dos confirmaciones en terminal; falla si no hay sesión gráfica.
