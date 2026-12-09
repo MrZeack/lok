@@ -1,0 +1,136 @@
+# lok
+
+CLI en Go para gestionar e inyectar secretos de forma segura en flujos con agentes de IA, soportando almacenes nativos del SO (macOS Keychain, Linux Secret Service, Windows Credential Manager) y archivos de configuración (`.env`, `.json`, `.yaml`/`.yml`, `.ini`/`.cfg`).
+
+**Estado:** MVP operativo (`v0.1.0`, pendiente de primer push/release tras autorización).
+
+## Seguridad por defecto
+
+Cada garantía cuenta con pruebas automatizadas en el repositorio:
+
+- **`get` nunca revela el secreto por defecto:** solo devuelve una vista parcial tipo tarjeta de crédito (p. ej. `sk_l****a9f2`, o `****` para valores de hasta 6 caracteres) y sanea caracteres de control en los extremos.
+- **Revelado solo en casos especiales con doble confirmación:** `lok get --reveal <KEY>` exige una terminal interactiva (TTY en `stdin` y `stderr`; rechaza pipes y procesos no interactivos), confirmación `1/2` (`[y/N]`) y confirmación `2/2` escribiendo `<KEY> <CÓDIGO_ALEATORIO>`. No existe flag `--yes` ni `--force` para saltarlo; `LOK_NO_REVEAL=1` lo deshabilita por completo.
+- **Sin secretos en argumentos CLI:** `lok set <KEY>` rechaza valores pasados como argumento posicional (evita fugas en historial de shell y `ps`) y lee por prompt sin eco (TTY) o `stdin`.
+- **Generación sin imprimir plaintext:** `lok gen <KEY>` genera valores con `crypto/rand`, los guarda directamente y solo muestra la vista enmascarada.
+- **Redacción automática de salida:** `lok -- <cmd>` inyecta los secretos como variables de entorno y reemplaza cualquier aparición en `stdout`/`stderr` (valor crudo, Base64 o URL-encoded, para secretos ≥ 4 bytes / ≥ 6 bytes codificados) por `[REDACTED:<ENV_NAME>]`, mostrando solo el nombre de la llave.
+- **Listado sin cargar valores:** en keyring del SO, `lok list` lee únicamente el índice de nombres de llaves (`__lok_index__`) sin leer los valores de los secretos; `lok list --json` serializa `secret.Entry`, que no contiene campo de valor.
+- **Escrituras atómicas:** las ediciones en archivos crean temporales con permisos restrictivos (`0600` para archivos nuevos, conservando permisos existentes) y reemplazan atómicamente con `rename`.
+
+## Instalación
+
+### Script con verificación SHA-256 (macOS / Linux)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/MrZeack/lok/main/scripts/install.sh | sh
+```
+
+Variables opcionales: `LOK_VERSION=0.1.0`, `LOK_INSTALL_DIR=/usr/local/bin`.
+
+### Go install
+
+```sh
+go install github.com/MrZeack/lok/cmd/lok@latest
+```
+
+### Desde el repositorio
+
+Requisitos: Go (`go.mod`).
+
+```sh
+make install
+make check
+make install-bin
+```
+
+## Uso rápido
+
+```sh
+# 1. Guardar un secreto en el keyring del SO (prompt sin eco o stdin)
+lok set OPENAI_API_KEY
+pbpaste | lok set STRIPE_SECRET_KEY
+
+# 2. Generar un secreto aleatorio sin imprimirlo
+lok gen JWT_SECRET --type urlsafe --length 48
+lok gen -f .env SESSION_SECRET --type hex --length 64
+
+# 3. Editar o leer secretos en archivos (.env, .json, .yaml, .ini)
+lok set -f config.yaml db.password
+lok get -f config.yaml db.password          # -> s3cr****9876 (enmascarado)
+
+# 4. Listar llaves y orígenes (nunca valores)
+lok list
+lok list --json
+
+# 5. Ejecutar cualquier comando inyectando secretos y redactando salida
+lok -- node app.js
+lok -f .env -f config.yaml -- sh -c 'curl -H "Authorization: Bearer $OPENAI_API_KEY" https://api.example.com'
+
+# 6. Caso especial: revelar un secreto (solo humano en TTY + doble confirmación)
+lok get --reveal OPENAI_API_KEY
+
+# 7. Inicializar configuración de proyecto (nunca guarda valores)
+lok init
+```
+
+> Nota de shell: escribe `lok -- sh -c 'echo "$API_KEY"'` con comillas simples si pasas variables en la línea de comando, para evitar que tu shell expanda `$API_KEY` antes de invocar `lok`.
+
+## Comandos
+
+| Comando | Descripción |
+|---|---|
+| `lok [flags] -- <cmd> [args...]` | Ejecuta `<cmd>` con secretos inyectados y redacción en `stdout`/`stderr` |
+| `lok run [flags] -- <cmd> [args...]` | Forma explícita de ejecución |
+| `lok set [flags] <KEY>` | Guarda un secreto desde TTY sin eco o `stdin` |
+| `lok gen [flags] <KEY>` | Genera y guarda un secreto aleatorio (`urlsafe`, `hex`, `base64`, `alnum`, `ascii`, `uuid`) |
+| `lok get [flags] <KEY>` | Muestra vista parcial enmascarada (`--reveal` solo TTY + doble confirmación) |
+| `lok list [flags]` | Lista `KEY`, `ENV`, `BACKEND` y `SOURCE` (`--json` disponible) |
+| `lok rm [flags] <KEY>` | Elimina una llave del keyring o archivo |
+| `lok init [--namespace <ns>]` | Crea `lok.yaml` inicial en el directorio actual |
+| `lok version` / `--version` | Muestra la versión leída de `VERSION` |
+
+Flags comunes: `-n/--namespace`, `-f/--file` (repetible en `run`/`list`), `--format` (`env|json|yaml|ini`), `-c/--config`, `--no-config`, `--no-keyring`, `--keyring`, `--no-redact` (en `run`).
+
+## Configuración de proyecto (`lok.yaml`)
+
+`lok` busca `lok.yaml` o `.lok.yaml` hacia arriba desde el directorio actual. Nunca almacena valores de secretos:
+
+```yaml
+namespace: my-project
+keyring: true
+files:
+  - path: .env
+    optional: true
+  - path: config/app.yaml
+    include:
+      - db.*
+      - auth.token
+    exclude:
+      - db.host
+```
+
+Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden → keyring del SO (mayor precedencia). Las llaves anidadas (`db.password`, `[database] password`) se inyectan en `SNAKE_CASE` mayúsculas (`DB_PASSWORD`, `DATABASE_PASSWORD`).
+
+## Estructura
+
+- `cmd/lok/` — punto de entrada del binario y pruebas end-to-end del binario compilado.
+- `internal/secret/` — validación de llaves/namespaces, mapeo a variables de entorno, enmascarado y generador `crypto/rand`.
+- `internal/store/` — interfaz común, resolución de precedencia, adaptadores de archivo (`filestore/`) y keyring nativo (`keyring/`).
+- `internal/config/` — descubrimiento y parseo estricto de `lok.yaml`.
+- `internal/reveal/` — guardia TTY y doble confirmación con reto aleatorio.
+- `internal/runner/` — ejecución de procesos hijos, inyección de entorno y redactor en streaming.
+- `internal/cli/` — comandos y enrutamiento CLI.
+- `scripts/` — `bump.sh`, `install.sh` y `operations.test.sh`.
+
+## Limitaciones conocidas
+
+- **Secretos en memoria del proceso hijo:** una vez inyectados en el entorno del subproceso, un proceso malicioso podría escribir el secreto a disco, enviarlo por red o transformarlo con codificaciones no estándar (p. ej. hex/rot13) que la redacción de `stdout`/`stderr` no intercepta.
+- **Valores muy cortos (< 4 bytes):** no se redactan en `stdout`/`stderr` para evitar falsos positivos con flags como `DEBUG=1`.
+- **Keyring en entornos Linux sin D-Bus:** entornos headless/contenedores sin Secret Service no pueden acceder al keyring del SO; usa `-f <archivo>` o `keyring: false` en `lok.yaml`.
+- **Firma nativa macOS/Windows:** los artefactos de release incluyen `SHA256SUMS` y atestación de procedencia de GitHub Actions, pero aún no están firmados/notarizados con certificados Apple Developer ID ni Windows Authenticode ([D-1](docs/DEFERRED-DECISIONS.md#d-1-firma-y-notarización-nativa-de-binarios-macos-y-windows)).
+
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Avance y decisiones](docs/PROGRESS.md)
+- [Decisiones aplazadas](docs/DEFERRED-DECISIONS.md)
+- [Changelog](CHANGELOG.md)

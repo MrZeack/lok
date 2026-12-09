@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-08
+
+### Added
+
+- OS keyring store supporting macOS Keychain, Linux Secret Service, and Windows Credential Manager with namespaced key-name indexing (`list` never loads secret values).
+- Config file stores with read/write support for `.env`, `.json`, `.yaml`/`.yml`, and `.ini`/`.cfg` files, nested dot-path key mapping (`db.password` -> `DB_PASSWORD`), comment preservation, and atomic `0600` writes.
+- Project configuration discovery via `lok.yaml` / `.lok.yaml` with `include`/`exclude` filters and optional file sources.
+- Credit-card style masked previews on `lok get` by default (never reveals plaintext without `--reveal`, an interactive TTY, and two independent confirmations including a random challenge code; `LOK_NO_REVEAL=1` hard kill-switch).
+- Cryptographically secure secret generation (`lok gen`) via `crypto/rand` supporting `urlsafe`, `hex`, `base64`, `alnum`, `ascii`, and `uuid` without printing plaintext.
+- Command wrapper (`lok -- <cmd>` and `lok run -- <cmd>`) that injects secrets as environment variables, preserves child exit codes, forwards signals, and redacts raw/base64/URL-encoded secret values in `stdout`/`stderr` as `[REDACTED:<KEY>]`.
+- Cross-platform `CGO_ENABLED=0` build pipeline, GitHub Releases workflow with `SHA256SUMS` + build provenance attestations, and `scripts/install.sh` checksum-verified installer.
