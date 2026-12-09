@@ -17,8 +17,11 @@ var (
 	// ErrDisabled is returned when reveal is blocked by environment policy (LOK_NO_REVEAL).
 	ErrDisabled = errors.New("reveal is disabled by LOK_NO_REVEAL policy")
 
-	// ErrAborted is returned when the user declines or fails either confirmation step.
+	// ErrAborted is returned when the user declines or fails any confirmation step.
 	ErrAborted = errors.New("reveal aborted")
+
+	// ErrPresenceUnavailable is returned when the OS confirmation dialog cannot be shown.
+	ErrPresenceUnavailable = errors.New("reveal requires a native OS confirmation dialog, which is unavailable")
 )
 
 // Options configures the double-confirmation reveal workflow.
@@ -30,10 +33,12 @@ type Options struct {
 	IsTTY     bool
 	Disabled  bool
 	Rand      io.Reader
+	// Presence asks for approval outside the terminal (see OSPresence); nil fails closed.
+	Presence func(key, source string) error
 }
 
-// Confirm enforces interactive TTY detection and two independent confirmations
-// before allowing plaintext reveal of a secret.
+// Confirm enforces interactive TTY detection, two terminal confirmations and a final
+// approval in a native OS dialog before allowing plaintext reveal of a secret.
 // DEFERRED(D-3)
 func Confirm(opts Options) error {
 	if opts.Disabled {
@@ -94,7 +99,14 @@ func Confirm(opts Options) error {
 		return ErrAborted
 	}
 
-	return nil
+	// Confirmation 3: native OS dialog, outside the terminal a process may drive.
+	if opts.Presence == nil {
+		return ErrPresenceUnavailable
+	}
+	if _, err := fmt.Fprintln(opts.PromptOut, "Approve the reveal in the OS confirmation dialog..."); err != nil {
+		return err
+	}
+	return opts.Presence(opts.Key, opts.Source)
 }
 
 func readLine(r *bufio.Reader) (string, error) {

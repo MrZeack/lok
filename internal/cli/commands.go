@@ -234,6 +234,7 @@ func (a *App) cmdGet(args []string) int {
 		IsTTY:     a.IsTTY(),
 		Disabled:  isTruthyEnv(noRevealVal),
 		Rand:      a.Rand,
+		Presence:  a.ConfirmPresence,
 	}); err != nil {
 		return a.errorf("%v", err)
 	}

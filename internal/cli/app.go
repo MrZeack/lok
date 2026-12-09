@@ -13,6 +13,7 @@ import (
 
 	"github.com/MrZeack/lok"
 	"github.com/MrZeack/lok/internal/config"
+	"github.com/MrZeack/lok/internal/reveal"
 	"github.com/MrZeack/lok/internal/secret"
 	"github.com/MrZeack/lok/internal/store"
 	"github.com/MrZeack/lok/internal/store/filestore"
@@ -31,6 +32,8 @@ type App struct {
 	Environ         func() []string
 	LookupEnv       func(string) (string, bool)
 	Rand            io.Reader
+	// ConfirmPresence shows the native OS approval dialog for --reveal; nil fails closed.
+	ConfirmPresence func(key, source string) error
 }
 
 // NewDefaultApp returns an App wired to real OS streams, terminal, and OS keyring.
@@ -47,8 +50,9 @@ func NewDefaultApp() *App {
 		ReadPassword: func() ([]byte, error) {
 			return term.ReadPassword(int(os.Stdin.Fd()))
 		},
-		Environ:   os.Environ,
-		LookupEnv: os.LookupEnv,
+		Environ:         os.Environ,
+		LookupEnv:       os.LookupEnv,
+		ConfirmPresence: reveal.OSPresence,
 	}
 }
 
@@ -315,7 +319,7 @@ Usage:
   lok set [flags] <KEY>                  Store secret (interactive no-echo prompt or stdin)
   lok gen [flags] <KEY>                  Generate & store random secret without printing it
   lok get [flags] <KEY>                  Show masked preview (never raw by default)
-  lok get --reveal [flags] <KEY>         Reveal secret (interactive TTY + double confirmation only)
+  lok get --reveal [flags] <KEY>         Reveal secret (TTY + two confirmations + OS dialog)
   lok list [flags]                       List secret keys and sources without values
   lok rm [flags] <KEY>                   Delete a secret key
   lok init [--force]                     Create a starter lok.yaml in current directory
@@ -332,8 +336,8 @@ Common flags:
 
 Security defaults:
   - Secret values are never accepted as CLI positional arguments.
-  - 'get' always masks values; '--reveal' requires a real TTY and two confirmations.
-  - Set LOK_NO_REVEAL=1 to disable '--reveal' completely in agent sessions.
+  - 'get' always masks values; '--reveal' requires a real TTY, two confirmations and an OS dialog.
+  - Set LOK_NO_REVEAL=1 to disable '--reveal' (guards against accidents only).
   - 'run' redacts injected secrets in stdout/stderr as [REDACTED:<KEY>].
 `, lok.Version())
 }

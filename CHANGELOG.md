@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `get --reveal` exige aprobar un diálogo nativo del SO tras las dos confirmaciones en terminal; falla si no hay sesión gráfica.
+
 ### Changed
 
-- Documentado que `--reveal`, `LOK_NO_REVEAL` y el keyring de macOS no aíslan de un proceso del mismo usuario (D-3).
+- Documentado que el keyring de macOS y `LOK_NO_REVEAL` no aíslan de un proceso del mismo usuario, y que el diálogo de `--reveal` puede aprobarse con automatización de UI (D-3).
 
 ### Removed
 

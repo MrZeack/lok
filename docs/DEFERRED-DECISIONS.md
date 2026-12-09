@@ -23,10 +23,10 @@
 ## D-3. Presencia del usuario a nivel de SO para `--reveal` y acceso al keyring
 
 - **Estado:** abierta (2026-12-08).
-- **Provisional:** `internal/reveal` usa TTY + doble confirmación y `LOK_NO_REVEAL`, que un proceso del mismo usuario automatiza con un pseudo-terminal y quitando la variable; en macOS `zalando/go-keyring` crea los items con `/usr/bin/security`, así que `security find-generic-password -w` los lee sin prompt. Documentado en «Limitaciones conocidas» del `README.md`.
+- **Provisional:** `internal/reveal` exige TTY, doble confirmación y aprobar un diálogo nativo del SO (`dialog.go`), que un proceso del mismo usuario solo puede saltar con automatización de UI (Accesibilidad en macOS, servidor X propio o módulos GTK en Linux); en macOS `zalando/go-keyring` crea los items con `/usr/bin/security`, así que `security find-generic-password -w` los lee sin prompt. Documentado en «Limitaciones conocidas» del `README.md`.
 - **Motivo:** exigir Touch ID/Windows Hello o items de Keychain ligados al binario requiere APIs nativas (CGO o binario firmado), incompatible con la compilación `CGO_ENABLED=0` actual y dependiente de los certificados de [D-1](#d-1-firma-y-notarización-nativa-de-binarios-macos-y-windows).
 - **Retomar cuando:** al resolver D-1 o antes de `v1.0.0`, lo que ocurra primero.
-- **Riesgo si se olvida:** un agente con la misma cuenta de usuario puede revelar secretos sin intervención humana; `get --reveal` y el keyring no son un límite frente a él.
+- **Riesgo si se olvida:** un agente con la misma cuenta de usuario puede leer el keyring de macOS directamente y, con automatización de UI, aprobar `--reveal`.
 - **Decide:** usuario.
 
 ## D-4. Verificar propietario y ACL de lok.yaml descubierto en Windows

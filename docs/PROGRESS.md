@@ -31,5 +31,5 @@
 
 - [ ] **(Prioridad alta · usuario)** Autorizar `git push` inicial a `MrZeack/lok` y, cuando corresponda, el primer tag `v0.1.0` para disparar GitHub Releases.
 - [ ] **(Prioridad media · usuario)** Decidir si se añade Homebrew tap (`MrZeack/homebrew-tap`) tras la primera release estable.
-- [ ] **(Prioridad alta · ver [D-3](DEFERRED-DECISIONS.md#d-3-presencia-del-usuario-a-nivel-de-so-para---reveal-y-acceso-al-keyring))** Decidir presencia del usuario a nivel de SO para `--reveal` y keyring ligado al binario.
+- [ ] **(Prioridad alta · ver [D-3](DEFERRED-DECISIONS.md#d-3-presencia-del-usuario-a-nivel-de-so-para---reveal-y-acceso-al-keyring))** Keyring ligado al binario firmado y presencia con Touch ID/Windows Hello (diálogo nativo ya implementado).
 - [ ] **(Prioridad media · ver [D-1](DEFERRED-DECISIONS.md#d-1-firma-y-notarización-nativa-de-binarios-macos-y-windows))** Evaluar certificados de firma/notarización macOS y Windows antes de `v1.0.0`.

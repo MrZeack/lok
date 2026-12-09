@@ -83,6 +83,7 @@ func TestConfirmRequiresBothConfirmations(t *testing.T) {
 			PromptOut: &promptOut,
 			IsTTY:     true,
 			Rand:      bytes.NewReader([]byte{0xab, 0xcd}),
+			Presence:  func(string, string) error { return nil },
 		})
 		if err != nil {
 			t.Fatalf("expected nil error, got %v", err)
@@ -117,4 +118,56 @@ func TestConfirmHandlesEOFAndMissingStreams(t *testing.T) {
 	}); !errors.Is(err, reveal.ErrAborted) {
 		t.Fatalf("expected ErrAborted on second-prompt EOF, got %v", err)
 	}
+}
+
+func TestConfirmRequiresOSPresenceApprovalLast(t *testing.T) {
+	base := func() reveal.Options {
+		return reveal.Options{
+			Key:       "DB_PASSWORD",
+			Source:    "file:.env",
+			In:        strings.NewReader("y\nDB_PASSWORD ABCD\n"),
+			PromptOut: &bytes.Buffer{},
+			IsTTY:     true,
+			Rand:      bytes.NewReader([]byte{0xab, 0xcd}),
+		}
+	}
+
+	t.Run("fails closed without a presence check", func(t *testing.T) {
+		opts := base()
+		opts.Presence = nil
+		if err := reveal.Confirm(opts); !errors.Is(err, reveal.ErrPresenceUnavailable) {
+			t.Fatalf("expected ErrPresenceUnavailable, got %v", err)
+		}
+	})
+
+	t.Run("aborts when the dialog is not approved", func(t *testing.T) {
+		opts := base()
+		opts.Presence = func(string, string) error { return reveal.ErrAborted }
+		if err := reveal.Confirm(opts); !errors.Is(err, reveal.ErrAborted) {
+			t.Fatalf("expected ErrAborted, got %v", err)
+		}
+	})
+
+	t.Run("is not shown when terminal confirmation fails", func(t *testing.T) {
+		opts := base()
+		opts.In = strings.NewReader("n\n")
+		called := false
+		opts.Presence = func(string, string) error { called = true; return nil }
+		_ = reveal.Confirm(opts)
+		if called {
+			t.Fatalf("presence dialog must only appear after both terminal confirmations")
+		}
+	})
+
+	t.Run("receives key and source and allows reveal on approval", func(t *testing.T) {
+		opts := base()
+		var gotKey, gotSource string
+		opts.Presence = func(k, s string) error { gotKey, gotSource = k, s; return nil }
+		if err := reveal.Confirm(opts); err != nil {
+			t.Fatalf("expected approval, got %v", err)
+		}
+		if gotKey != "DB_PASSWORD" || gotSource != "file:.env" {
+			t.Fatalf("presence got (%q, %q)", gotKey, gotSource)
+		}
+	})
 }

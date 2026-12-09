@@ -12,6 +12,7 @@ import (
 
 	"github.com/MrZeack/lok"
 	"github.com/MrZeack/lok/internal/cli"
+	"github.com/MrZeack/lok/internal/reveal"
 	"github.com/MrZeack/lok/internal/secret"
 	"github.com/MrZeack/lok/internal/store/keyring"
 )
@@ -26,6 +27,8 @@ type harness struct {
 	isTTY   bool
 	passIn  string
 	randBuf []byte
+	// presence simulates the OS dialog; nil leaves App.ConfirmPresence unset.
+	presence func(key, source string) error
 }
 
 func newHarness(t *testing.T) *harness {
@@ -35,6 +38,7 @@ func newHarness(t *testing.T) *harness {
 		dir: t.TempDir(),
 		env: map[string]string{},
 	}
+	h.presence = func(string, string) error { return nil }
 	h.app = &cli.App{
 		Stdout:          &h.stdout,
 		Stderr:          &h.stderr,
@@ -57,6 +61,7 @@ func (h *harness) run(stdin string, args ...string) int {
 	if len(h.randBuf) > 0 {
 		h.app.Rand = bytes.NewReader(h.randBuf)
 	}
+	h.app.ConfirmPresence = h.presence
 	return h.app.Run(context.Background(), args)
 }
 
@@ -296,5 +301,31 @@ func TestInitReportsWorkingDirectoryErrorReadably(t *testing.T) {
 	}
 	if strings.Contains(h.stderr.String(), "%!") || !strings.Contains(h.stderr.String(), "permission denied") {
 		t.Fatalf("stderr = %q", h.stderr.String())
+	}
+}
+
+func TestRevealRequiresOSDialogApproval(t *testing.T) {
+	h := newHarness(t)
+	raw := "sk_live_super_secret_token_98765"
+	if code := h.run(raw+"\n", "set", "API_KEY"); code != 0 {
+		t.Fatalf("set failed: %s", h.stderr.String())
+	}
+	h.isTTY = true
+
+	h.presence = func(string, string) error { return reveal.ErrAborted }
+	h.randBuf = []byte{0xde, 0xad}
+	if code := h.run("y\nAPI_KEY DEAD\n", "get", "--reveal", "API_KEY"); code == 0 {
+		t.Fatalf("expected reveal to fail when the OS dialog is declined")
+	}
+	if strings.Contains(h.stdout.String()+h.stderr.String(), raw) {
+		t.Fatalf("declined reveal leaked secret")
+	}
+
+	h.presence = nil
+	if code := h.run("y\nAPI_KEY DEAD\n", "get", "--reveal", "API_KEY"); code == 0 {
+		t.Fatalf("expected reveal to fail closed without a presence check")
+	}
+	if strings.Contains(h.stdout.String(), raw) {
+		t.Fatalf("reveal without presence check leaked secret")
 	}
 }
