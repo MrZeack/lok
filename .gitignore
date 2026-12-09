@@ -2,3 +2,22 @@
 AGENTS.md
 docs/best_practices/
 .handoff.md
+
+# Build & coverage artifacts
+dist/
+coverage/
+coverage.out
+*.test
+*.out
+
+# Local secrets & runtime files (STR-1)
+.env
+.env.*
+!.env.example
+.run/
+logs/
+*.pid
+*.log
+*.sql
+*.dump
+*.bak
