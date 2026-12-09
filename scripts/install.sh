@@ -5,6 +5,7 @@ REPO="MrZeack/lok"
 BIN_NAME="lok"
 INSTALL_DIR="${LOK_INSTALL_DIR:-}"
 VERSION="${LOK_VERSION:-}"
+REQUIRE_ATTESTATION="${LOK_REQUIRE_ATTESTATION:-0}"
 
 need_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -79,6 +80,21 @@ if [ "$EXPECTED" != "$ACTUAL" ]; then
   echo "  expected: ${EXPECTED}" >&2
   echo "  actual:   ${ACTUAL}" >&2
   exit 1
+fi
+
+# SHA256SUMS comes from the same release, so it only detects corruption; the build
+# provenance attestation proves the archive was built by this repository's workflow.
+if command -v gh >/dev/null 2>&1; then
+  if ! gh attestation verify "${TMP_DIR}/${ARCHIVE}" --repo "$REPO" >/dev/null; then
+    echo "error: build provenance attestation verification failed for ${ARCHIVE}" >&2
+    exit 1
+  fi
+  echo "Verified build provenance attestation."
+elif [ "$REQUIRE_ATTESTATION" = "1" ]; then
+  echo "error: LOK_REQUIRE_ATTESTATION=1 but 'gh' is not installed to verify provenance" >&2
+  exit 1
+else
+  echo "warning: 'gh' not found; skipped build provenance verification (only SHA-256 checked)" >&2
 fi
 
 tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}"

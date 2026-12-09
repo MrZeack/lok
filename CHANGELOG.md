@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `install.sh` verifica la atestación de procedencia con `gh` cuando está disponible (`LOK_REQUIRE_ATTESTATION=1` la exige).
 - `make check` y CI ejecutan `govulncheck` (tool fijado en `go.mod`); toolchain fijado en `go1.27.2` (GO-2026-6604).
 - Los valores escritos en `.env` se citan para que `. .env` en un shell POSIX los lea literalmente (antes un backtick o `$(…)` sin citar se ejecutaba).
 - `get` enmascara con más fuerza: expone como máximo 1/6 del valor (antes hasta 8 caracteres, ~47% de un secreto de 17).

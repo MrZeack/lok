@@ -79,6 +79,51 @@ trap 'rm -rf "$TMP_REPO"' EXIT
   [ "$(tr -d '[:space:]' < VERSION)" = "$CUR_VER" ] || fail "VERSION modified after failed bump attempts"
 )
 
+echo "Checking install.sh provenance verification with stubbed curl/gh..."
+INSTALL_TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$INSTALL_TMP"' EXIT
+(
+  cd "$INSTALL_TMP"
+  mkdir -p fixture stubs-gh-ok stubs-gh-fail stubs-no-gh state
+  printf '#!/bin/sh\necho "lok 9.9.9"\n' > fixture/lok
+  chmod +x fixture/lok
+  tar -czf fixture.tar.gz -C fixture lok
+
+  cat > curl <<STUB
+#!/bin/sh
+url=""; out=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in -o) out="\$2"; shift 2 ;; -*) shift ;; *) url="\$1"; shift ;; esac
+done
+case "\$url" in
+  */SHA256SUMS) cp "$INSTALL_TMP/state/SHA256SUMS" "\$out" ;;
+  *) cp "$INSTALL_TMP/fixture.tar.gz" "\$out"
+     sum=\$(shasum -a 256 "\$out" 2>/dev/null || sha256sum "\$out")
+     echo "\${sum%% *}  \${url##*/}" > "$INSTALL_TMP/state/SHA256SUMS" ;;
+esac
+STUB
+  chmod +x curl
+  for d in stubs-gh-ok stubs-gh-fail stubs-no-gh; do cp curl "$d/curl"; done
+  printf '#!/bin/sh\n[ "$1 $2" = "attestation verify" ] || exit 2\nexit 0\n' > stubs-gh-ok/gh
+  printf '#!/bin/sh\nexit 1\n' > stubs-gh-fail/gh
+  chmod +x stubs-gh-ok/gh stubs-gh-fail/gh
+
+  run_install() {
+    env -i HOME="$INSTALL_TMP" PATH="$INSTALL_TMP/$1:/usr/bin:/bin" LOK_VERSION=9.9.9 \
+      LOK_INSTALL_DIR="$INSTALL_TMP/bin-$1" ${2:+LOK_REQUIRE_ATTESTATION=$2} \
+      sh "$ROOT_DIR/scripts/install.sh" >/dev/null 2>&1
+  }
+
+  run_install stubs-gh-ok || fail "install.sh failed with a valid attestation"
+  [ -x "bin-stubs-gh-ok/lok" ] || fail "install.sh did not install after valid attestation"
+
+  if run_install stubs-gh-fail; then fail "install.sh succeeded with a failed attestation"; fi
+  [ ! -e "bin-stubs-gh-fail/lok" ] || fail "install.sh installed despite failed attestation"
+
+  run_install stubs-no-gh || fail "install.sh without gh should warn and continue"
+  if run_install stubs-no-gh 1; then fail "install.sh ignored LOK_REQUIRE_ATTESTATION=1 without gh"; fi
+)
+
 echo "Checking DEFERRED(D-<n>) marks match docs/DEFERRED-DECISIONS.md (DEF-4)..."
 if grep -rnE "DEFERRED\(D-[0-9]+\)" . --exclude-dir=.git --exclude-dir=docs >/dev/null 2>&1; then
   [ -f docs/DEFERRED-DECISIONS.md ] || fail "DEFERRED mark found without docs/DEFERRED-DECISIONS.md"

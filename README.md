@@ -25,7 +25,7 @@ Cada garantía cuenta con pruebas automatizadas en el repositorio:
 curl -fsSL https://raw.githubusercontent.com/MrZeack/lok/main/scripts/install.sh | sh
 ```
 
-Variables opcionales: `LOK_VERSION=0.1.0`, `LOK_INSTALL_DIR=/usr/local/bin`.
+Si `gh` está instalado, el script también verifica la atestación de procedencia (`gh attestation verify`); `LOK_REQUIRE_ATTESTATION=1` hace que falle si no puede verificarla. Variables opcionales: `LOK_VERSION=0.1.0`, `LOK_INSTALL_DIR=/usr/local/bin`.
 
 ### Go install
 
