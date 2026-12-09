@@ -362,3 +362,16 @@ func TestRevealRequiresOSDialogApproval(t *testing.T) {
 		t.Fatalf("reveal without presence check leaked secret")
 	}
 }
+
+func TestHelpStatesDevelopmentOnlyUse(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("", "help"); code != 0 {
+		t.Fatalf("help exit = %d", code)
+	}
+	out := h.stdout.String()
+	for _, want := range []string{"development", "not for staging or production"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("help output missing %q:\n%s", want, out)
+		}
+	}
+}

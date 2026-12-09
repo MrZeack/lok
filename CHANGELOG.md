@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README y `lok help` indican que `lok` es solo para desarrollo local, no para secretos de staging ni producción.
+
 ### Fixed
 
 - `scripts/operations.test.sh` antepone el directorio del binario `go` activo a `/usr/bin:/bin` al probar `make install-bin`, evitando que Ubuntu use un `/usr/bin/go` antiguo cuando `GOTOOLCHAIN=local`.

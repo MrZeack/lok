@@ -313,6 +313,9 @@ func (a *App) errorf(format string, args ...any) int {
 func (a *App) printUsage(w io.Writer) {
 	_, _ = fmt.Fprintf(w, `lok %s — AI-agent-safe secrets CLI for OS keyrings and config files
 
+Intended for local development only — not for staging or production secrets;
+use a dedicated secrets manager for deployed environments.
+
 Usage:
   lok [flags] -- <command> [args...]     Run command with injected secrets & redacted output
   lok run [flags] -- <command> [args...] Same as above (explicit subcommand)

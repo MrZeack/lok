@@ -2,6 +2,8 @@
 
 CLI en Go para gestionar e inyectar secretos de forma segura en flujos con agentes de IA, soportando almacenes nativos del SO (macOS Keychain, Linux Secret Service, Windows Credential Manager) y archivos de configuración (`.env`, `.json`, `.yaml`/`.yml`, `.ini`/`.cfg`).
 
+> **Solo para desarrollo.** `lok` está pensado para gestionar secretos en entornos de desarrollo local. No lo uses para secretos de staging ni de producción: para entornos desplegados usa un gestor de secretos dedicado con control de acceso, auditoría y rotación.
+
 **Estado:** pre-1.0; la versión vigente está en [`VERSION`](VERSION) y los cambios en el [changelog](CHANGELOG.md).
 
 ## Seguridad por defecto
