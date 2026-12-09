@@ -47,6 +47,10 @@ jobs:
           fi
           go vet ./...
 
+      - name: Scan reachable vulnerabilities
+        if: runner.os == 'Linux'
+        run: go tool govulncheck ./...
+
       - name: Run unit and binary tests with coverage
         shell: bash
         run: |

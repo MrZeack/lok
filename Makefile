@@ -7,7 +7,7 @@ BIN_PATH := $(DIST_DIR)/$(BIN_NAME)
 PREFIX ?= $(shell go env GOPATH 2>/dev/null || echo "$(HOME)/go")
 MIN_COVERAGE ?= 80
 
-.PHONY: env install lint test build install-bin ops-test check bump clean
+.PHONY: env install lint vuln test build install-bin ops-test check bump clean
 
 env:
 	@command -v go >/dev/null 2>&1 || { echo "error: go is required" >&2; exit 1; }
@@ -30,6 +30,9 @@ lint: env
 		golangci-lint run ./...; \
 	fi
 
+vuln: env
+	@go tool govulncheck ./...
+
 test: env
 	@go test -race -coverprofile=coverage.out ./...
 	@total=$$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/, "", $$3); print $$3}'); \
@@ -48,7 +51,7 @@ install-bin: build
 ops-test:
 	@bash scripts/operations.test.sh
 
-check: env lint test build ops-test
+check: env lint vuln test build ops-test
 
 bump:
 	@bash scripts/bump.sh "$(TYPE)" "$(VERSION)"
