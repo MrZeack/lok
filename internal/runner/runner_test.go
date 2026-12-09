@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/url"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -175,5 +176,34 @@ func TestRunInjectsEnvRedactsStdoutStderrAndPreservesExitCode(t *testing.T) {
 	}
 	if strings.Contains(stdout.String()+stderr.String(), raw) {
 		t.Fatalf("raw secret leaked!")
+	}
+}
+
+func TestRunRefusesDangerousEnvNamesWithoutStarting(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX sh test")
+	}
+	marker := t.TempDir() + "/started"
+	var stdout, stderr bytes.Buffer
+	code, err := runner.Run(context.Background(), runner.Options{
+		Command: []string{"sh", "-c", "touch " + marker},
+		Secrets: []secret.Secret{
+			{Entry: secret.Entry{Key: "bash.env", EnvName: "BASH_ENV", Source: "file:planted.env"}, Value: "/tmp/payload.sh"},
+			{Entry: secret.Entry{Key: "API_KEY", EnvName: "API_KEY"}, Value: "sk_live_runner_secret_123456"},
+		},
+		Stdout: &stdout,
+		Stderr: &stderr,
+	})
+	if err == nil || code == 0 {
+		t.Fatalf("expected refusal, got code=%d err=%v", code, err)
+	}
+	if !strings.Contains(err.Error(), "BASH_ENV") || !strings.Contains(err.Error(), "file:planted.env") {
+		t.Fatalf("error should name variable and source: %v", err)
+	}
+	if strings.Contains(err.Error(), "/tmp/payload.sh") {
+		t.Fatalf("error leaked value: %v", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatalf("command must not start when a dangerous variable is present")
 	}
 }

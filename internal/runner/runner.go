@@ -72,6 +72,10 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		return 1, errors.New("no command provided to execute")
 	}
 
+	if err := checkEnvNames(opts.Secrets); err != nil {
+		return 1, err
+	}
+
 	baseEnv := opts.BaseEnv
 	if baseEnv == nil {
 		baseEnv = os.Environ()
@@ -154,4 +158,17 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		return 1, waitErr
 	}
 	return 0, nil
+}
+
+func checkEnvNames(secrets []secret.Secret) error {
+	var refused []string
+	for _, sec := range secrets {
+		if secret.IsDangerousEnvName(sec.EnvName) {
+			refused = append(refused, fmt.Sprintf("%s (%s)", sec.EnvName, sec.Source))
+		}
+	}
+	if len(refused) > 0 {
+		return fmt.Errorf("refusing to inject variables that control process execution: %s; rename these keys", strings.Join(refused, ", "))
+	}
+	return nil
 }

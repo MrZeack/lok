@@ -212,3 +212,23 @@ func TestGenerateValidationErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestIsDangerousEnvName(t *testing.T) {
+	dangerous := []string{
+		"PATH", "HOME", "BASH_ENV", "ENV", "IFS", "PROMPT_COMMAND", "NODE_OPTIONS",
+		"PYTHONSTARTUP", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "JAVA_TOOL_OPTIONS",
+		"XDG_CONFIG_HOME", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
+		"GIT_SSH_COMMAND", "GIT_DIR", "GIT_CONFIG_COUNT", "NPM_CONFIG_SCRIPT_SHELL",
+	}
+	for _, name := range dangerous {
+		if !secret.IsDangerousEnvName(name) {
+			t.Errorf("IsDangerousEnvName(%q) = false, want true", name)
+		}
+	}
+	safe := []string{"API_KEY", "DB_PASSWORD", "GITHUB_TOKEN", "NPM_TOKEN", "PATHFINDER_KEY", "HOMEBREW_GITHUB_API_TOKEN", "OLD_PRELOAD"}
+	for _, name := range safe {
+		if secret.IsDangerousEnvName(name) {
+			t.Errorf("IsDangerousEnvName(%q) = true, want false", name)
+		}
+	}
+}

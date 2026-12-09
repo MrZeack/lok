@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `run` rechaza secretos que se inyectarían como variables que controlan la ejecución (`PATH`, `BASH_ENV`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `GIT_*`…).
+
 ### Removed
 
 - `run --no-redact`: permitía desactivar la redacción sin confirmación.

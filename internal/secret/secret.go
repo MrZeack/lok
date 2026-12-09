@@ -251,3 +251,28 @@ func generateUUID(rng io.Reader) (string, error) {
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
 		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
+
+// dangerousEnvNames control process execution, loaders or tool configuration.
+var dangerousEnvNames = map[string]struct{}{
+	"PATH": {}, "HOME": {}, "SHELL": {}, "IFS": {}, "ENV": {}, "BASH_ENV": {},
+	"SHELLOPTS": {}, "BASHOPTS": {}, "PS4": {}, "PROMPT_COMMAND": {}, "ZDOTDIR": {},
+	"TMPDIR": {}, "XDG_CONFIG_HOME": {}, "XDG_DATA_HOME": {}, "XDG_CONFIG_DIRS": {},
+	"NODE_OPTIONS": {}, "NODE_PATH": {}, "PYTHONSTARTUP": {}, "PYTHONPATH": {}, "PYTHONHOME": {},
+	"PERL5OPT": {}, "PERL5LIB": {}, "PERLLIB": {}, "RUBYOPT": {}, "RUBYLIB": {},
+	"JAVA_TOOL_OPTIONS": {}, "_JAVA_OPTIONS": {}, "JDK_JAVA_OPTIONS": {},
+}
+
+var dangerousEnvPrefixes = []string{"LD_", "DYLD_", "GIT_", "NPM_CONFIG_"}
+
+// IsDangerousEnvName reports whether injecting name could alter which code a child process runs.
+func IsDangerousEnvName(name string) bool {
+	if _, ok := dangerousEnvNames[name]; ok {
+		return true
+	}
+	for _, prefix := range dangerousEnvPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
