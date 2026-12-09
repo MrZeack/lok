@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Documentado que `--reveal`, `LOK_NO_REVEAL` y el keyring de macOS no aíslan de un proceso del mismo usuario (D-3).
+
+### Removed
+
+- `run --no-redact`: permitía desactivar la redacción sin confirmación.
+
 ### Security
 
 - `install.sh` verifica la atestación de procedencia con `gh` cuando está disponible (`LOK_REQUIRE_ATTESTATION=1` la exige).
@@ -16,10 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `set`/`gen`/`rm -f` rechazan escribir a través de symlinks y dejan el archivo en `0600` en vez de conservar permisos más abiertos.
 - El descubrimiento de `lok.yaml` se detiene en la raíz del repositorio o `$HOME` y rechaza archivos de otro usuario o escribibles por grupo/otros.
 - `run` rechaza secretos que se inyectarían como variables que controlan la ejecución (`PATH`, `BASH_ENV`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `GIT_*`…).
-
-### Removed
-
-- `run --no-redact`: permitía desactivar la redacción sin confirmación.
 
 ## [0.1.0] - 2026-12-08
 

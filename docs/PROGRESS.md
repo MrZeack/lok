@@ -10,6 +10,7 @@
 - [x] **2026-12-08 · Seguridad de ejecución y revelado:** guardia TTY + doble confirmación con reto aleatorio (`internal/reveal`) y ejecutor con redacción en streaming (`internal/runner`).
 - [x] **2026-12-08 · CLI y pruebas de binario:** comandos `run`/`--`, `set`, `gen`, `get`, `list`, `rm`, `init`, `version` y pruebas end-to-end del binario compilado.
 - [x] **2026-12-08 · Operación y release:** `Makefile`, `scripts/bump.sh`, `scripts/install.sh`, `scripts/operations.test.sh` y workflows CI/Release con Actions fijadas por SHA.
+- [x] **2026-12-08 · Auditoría de seguridad y correcciones:** eliminado `--no-redact`, bloqueo de variables que controlan la ejecución, descubrimiento de `lok.yaml` acotado y con verificación de propietario, escrituras sin symlinks en `0600`, enmascarado ≤ 1/6, `.env` seguro al hacer `source`, verificación de atestación en `install.sh` y `govulncheck` en checks.
 
 ## Decisiones tomadas
 
@@ -23,10 +24,12 @@
 ## Riesgos y mitigaciones
 
 - **Repositorio público:** revisión obligatoria de `git status` y `.gitignore` antes de cada commit/push para no versionar secretos ni archivos privados.
-- **Exfiltración indirecta desde subprocesos:** documentada explícitamente en «Limitaciones conocidas» del `README.md`; la redacción cubre `stdout`/`stderr` crudo, Base64 y URL-encoded.
+- **Exfiltración desde el comando ejecutado:** `run` entrega el plaintext a quien elige el comando; la redacción solo evita fugas accidentales (ver «Limitaciones conocidas» del `README.md`).
+- **Agente con la misma cuenta de usuario:** puede automatizar `--reveal` y leer el keyring directamente; pendiente en [D-3](DEFERRED-DECISIONS.md#d-3-presencia-del-usuario-a-nivel-de-so-para---reveal-y-acceso-al-keyring).
 
 ## Pendientes
 
 - [ ] **(Prioridad alta · usuario)** Autorizar `git push` inicial a `MrZeack/lok` y, cuando corresponda, el primer tag `v0.1.0` para disparar GitHub Releases.
 - [ ] **(Prioridad media · usuario)** Decidir si se añade Homebrew tap (`MrZeack/homebrew-tap`) tras la primera release estable.
+- [ ] **(Prioridad alta · ver [D-3](DEFERRED-DECISIONS.md#d-3-presencia-del-usuario-a-nivel-de-so-para---reveal-y-acceso-al-keyring))** Decidir presencia del usuario a nivel de SO para `--reveal` y keyring ligado al binario.
 - [ ] **(Prioridad media · ver [D-1](DEFERRED-DECISIONS.md#d-1-firma-y-notarización-nativa-de-binarios-macos-y-windows))** Evaluar certificados de firma/notarización macOS y Windows antes de `v1.0.0`.

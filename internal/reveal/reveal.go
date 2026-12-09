@@ -34,6 +34,7 @@ type Options struct {
 
 // Confirm enforces interactive TTY detection and two independent confirmations
 // before allowing plaintext reveal of a secret.
+// DEFERRED(D-3)
 func Confirm(opts Options) error {
 	if opts.Disabled {
 		return ErrDisabled
