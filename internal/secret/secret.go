@@ -122,7 +122,7 @@ func ToEnvName(key string) (string, error) {
 	return normalized, nil
 }
 
-// Mask returns a credit-card style masked preview that never exposes the full secret.
+// Mask returns a short masked preview that never exposes more than one sixth of the secret.
 func Mask(value string) string {
 	runes := []rune(value)
 	n := len(runes)
@@ -130,16 +130,15 @@ func Mask(value string) string {
 		return "(empty)"
 	}
 
+	// Reveal at most one sixth of the secret, split between both ends.
 	var edge int
 	switch {
-	case n <= 6:
+	case n < 12:
 		return "****"
-	case n <= 10:
+	case n < 24:
 		edge = 1
-	case n <= 16:
-		edge = 2
 	default:
-		edge = 4
+		edge = 2
 	}
 
 	prefix := sanitizePreviewRunes(runes[:edge])

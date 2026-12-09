@@ -98,14 +98,15 @@ func TestMaskNeverRevealsFullSecret(t *testing.T) {
 		{"len 1", "a", "****"},
 		{"len 4", "abcd", "****"},
 		{"len 6", "abcdef", "****"},
-		{"len 7", "abcdefg", "a****g"},
-		{"len 10", "0123456789", "0****9"},
-		{"len 11", "0123456789a", "01****9a"},
-		{"len 16", "0123456789abcdef", "01****ef"},
-		{"len 17", "sk_live_123456789", "sk_l****6789"},
-		{"long api key", "sk_live_super_secret_token_a9f2", "sk_l****a9f2"},
-		{"utf8 runes", "áéíóú1234567890ñü", "áéíó****90ñü"},
-		{"control chars sanitized", "\x1b[31msecretvalue12345678\n", "?[31****678?"},
+		{"len 7", "abcdefg", "****"},
+		{"len 11", "0123456789a", "****"},
+		{"len 12", "0123456789ab", "0****b"},
+		{"len 17", "sk_live_123456789", "s****9"},
+		{"len 23", "sk_live_123456789abcdef", "s****f"},
+		{"len 24", "sk_live_123456789abcdefg", "sk****fg"},
+		{"long api key", "sk_live_super_secret_token_a9f2", "sk****f2"},
+		{"utf8 runes", "áéíóú1234567890ñü", "á****ü"},
+		{"control chars sanitized", "\x1b[31msecretvalue12345678\n", "?[****8?"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,6 +230,16 @@ func TestIsDangerousEnvName(t *testing.T) {
 	for _, name := range safe {
 		if secret.IsDangerousEnvName(name) {
 			t.Errorf("IsDangerousEnvName(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestMaskRevealsAtMostOneSixthOfSecret(t *testing.T) {
+	for n := 1; n <= 200; n++ {
+		value := strings.Repeat("x", n)
+		revealed := len([]rune(secret.Mask(value))) - len("****")
+		if revealed*6 > n {
+			t.Fatalf("Mask of %d chars reveals %d chars (> 1/6)", n, revealed)
 		}
 	}
 }

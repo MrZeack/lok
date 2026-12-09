@@ -314,7 +314,7 @@ Usage:
   lok run [flags] -- <command> [args...] Same as above (explicit subcommand)
   lok set [flags] <KEY>                  Store secret (interactive no-echo prompt or stdin)
   lok gen [flags] <KEY>                  Generate & store random secret without printing it
-  lok get [flags] <KEY>                  Show credit-card masked preview (never raw by default)
+  lok get [flags] <KEY>                  Show masked preview (never raw by default)
   lok get --reveal [flags] <KEY>         Reveal secret (interactive TTY + double confirmation only)
   lok list [flags]                       List secret keys and sources without values
   lok rm [flags] <KEY>                   Delete a secret key

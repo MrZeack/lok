@@ -8,7 +8,7 @@ CLI en Go para gestionar e inyectar secretos de forma segura en flujos con agent
 
 Cada garantía cuenta con pruebas automatizadas en el repositorio:
 
-- **`get` nunca revela el secreto por defecto:** solo devuelve una vista parcial tipo tarjeta de crédito (p. ej. `sk_l****a9f2`, o `****` para valores de hasta 6 caracteres) y sanea caracteres de control en los extremos.
+- **`get` nunca revela el secreto por defecto:** solo devuelve una vista parcial que expone como máximo una sexta parte del valor (p. ej. `sk****f2` desde 24 caracteres, `s****2` de 12 a 23, `****` por debajo de 12) y sanea caracteres de control en los extremos.
 - **Revelado solo en casos especiales con doble confirmación:** `lok get --reveal <KEY>` exige una terminal interactiva (TTY en `stdin` y `stderr`; rechaza pipes y procesos no interactivos), confirmación `1/2` (`[y/N]`) y confirmación `2/2` escribiendo `<KEY> <CÓDIGO_ALEATORIO>`. No existe flag `--yes` ni `--force` para saltarlo; `LOK_NO_REVEAL=1` lo deshabilita por completo.
 - **Sin secretos en argumentos CLI:** `lok set <KEY>` rechaza valores pasados como argumento posicional (evita fugas en historial de shell y `ps`) y lee por prompt sin eco (TTY) o `stdin`.
 - **Generación sin imprimir plaintext:** `lok gen <KEY>` genera valores con `crypto/rand`, los guarda directamente y solo muestra la vista enmascarada.
@@ -56,7 +56,7 @@ lok gen -f .env SESSION_SECRET --type hex --length 64
 
 # 3. Editar o leer secretos en archivos (.env, .json, .yaml, .ini)
 lok set -f config.yaml db.password
-lok get -f config.yaml db.password          # -> s3cr****9876 (enmascarado)
+lok get -f config.yaml db.password          # -> s****6 (enmascarado)
 
 # 4. Listar llaves y orígenes (nunca valores)
 lok list
