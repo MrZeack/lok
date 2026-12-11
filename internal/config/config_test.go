@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/MrZeack/lok/internal/config"
@@ -146,5 +147,45 @@ func TestLoadDiscoveredRejectsConfigWritableByOthers(t *testing.T) {
 		if _, err := config.LoadDiscovered(path); err == nil {
 			t.Fatalf("LoadDiscovered accepted mode %v", mode)
 		}
+	}
+}
+
+func TestDiscoverFilenamePrecedence(t *testing.T) {
+	dir := t.TempDir()
+	// Priority order defined in config.go: lok.yaml > .lok.yaml > lok.yml > .lok.yml.
+	namesReverse := []string{".lok.yml", "lok.yml", ".lok.yaml", "lok.yaml"}
+	for _, name := range namesReverse {
+		candidate := filepath.Join(dir, name)
+		if err := os.WriteFile(candidate, []byte("keyring: true\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := config.Discover(dir)
+		if err != nil {
+			t.Fatalf("Discover(%s): %v", name, err)
+		}
+		if got != candidate {
+			t.Fatalf("Discover() = %q, want %q", got, candidate)
+		}
+	}
+}
+
+func TestLoadRejectsEmptyFilePathAndOversizedConfig(t *testing.T) {
+	dir := t.TempDir()
+
+	emptyFilePath := filepath.Join(dir, "empty-path.yaml")
+	if err := os.WriteFile(emptyFilePath, []byte("files:\n  - path: \"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(emptyFilePath); err == nil {
+		t.Fatalf("expected error when files[].path is empty")
+	}
+
+	oversized := filepath.Join(dir, "oversized.yaml")
+	payload := strings.Repeat("#", (1<<20)+1)
+	if err := os.WriteFile(oversized, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(oversized); err == nil {
+		t.Fatalf("expected error when config exceeds 1 MiB")
 	}
 }
