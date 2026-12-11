@@ -503,3 +503,264 @@ func TestEnvValuesRoundTripAndAreSafeToSourceFromShell(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFormatAllVariants(t *testing.T) {
+	cases := map[string]filestore.Format{
+		"":       "",
+		"env":    filestore.FormatEnv,
+		" JSON ": filestore.FormatJSON,
+		"yaml":   filestore.FormatYAML,
+		"YML":    filestore.FormatYAML,
+		"ini":    filestore.FormatINI,
+		"Cfg":    filestore.FormatINI,
+	}
+	for raw, want := range cases {
+		got, err := filestore.ParseFormat(raw)
+		if err != nil {
+			t.Fatalf("ParseFormat(%q) unexpected error: %v", raw, err)
+		}
+		if got != want {
+			t.Fatalf("ParseFormat(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	if _, err := filestore.ParseFormat("xml"); err == nil {
+		t.Fatalf("expected error for unsupported format xml")
+	}
+}
+
+func TestStoreValidationAndMissingFiles(t *testing.T) {
+	dir := t.TempDir()
+
+	if _, err := filestore.New(filestore.Options{Path: "   "}); err == nil {
+		t.Fatalf("expected error for empty path")
+	}
+	if _, err := filestore.New(filestore.Options{Path: filepath.Join(dir, "bad.txt")}); err == nil {
+		t.Fatalf("expected error for unsupported extension")
+	}
+	if _, err := filestore.New(filestore.Options{Path: filepath.Join(dir, ".env"), Format: "xml"}); err == nil {
+		t.Fatalf("expected error for invalid explicit format")
+	}
+
+	missing, err := filestore.New(filestore.Options{Path: filepath.Join(dir, "missing.env")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := missing.Get("API_KEY"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get on missing file = %v, want ErrNotFound", err)
+	}
+	if err := missing.Delete("API_KEY"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Delete on missing file = %v, want ErrNotFound", err)
+	}
+	if _, err := missing.Get("bad..key"); err == nil {
+		t.Fatalf("expected key validation error on Get")
+	}
+	if err := missing.Set("bad..key", "v"); err == nil {
+		t.Fatalf("expected key validation error on Set")
+	}
+	if err := missing.Delete("bad..key"); err == nil {
+		t.Fatalf("expected key validation error on Delete")
+	}
+
+	excludedPath := filepath.Join(dir, "excluded.env")
+	if err := os.WriteFile(excludedPath, []byte("SECRET=secret_value_1234\nSKIP=skip_val\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	filtered, err := filestore.New(filestore.Options{
+		Path:    excludedPath,
+		Exclude: []string{"SKIP"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := filtered.Get("SKIP"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get on excluded key = %v, want ErrNotFound", err)
+	}
+
+	// Directory path as target fails safely as non-regular file.
+	dirTarget := filepath.Join(dir, "sub.env")
+	if err := os.MkdirAll(dirTarget, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := filestore.New(filestore.Options{Path: dirTarget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ds.Set("A", "val"); err == nil {
+		t.Fatalf("expected error writing to directory path")
+	}
+}
+
+func TestDriverErrorAndEdgePaths(t *testing.T) {
+	dir := t.TempDir()
+
+	// .env edge and error cases
+	for _, bad := range []string{
+		"NO_EQUALS_SIGN\n",
+		"=missing_key\n",
+		"BAD_SINGLE='unterminated\n",
+		"BAD_DOUBLE=\"unterminated\n",
+	} {
+		p := filepath.Join(dir, "bad.env")
+		if err := os.WriteFile(p, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := filestore.New(filestore.Options{Path: p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.LoadAll(); err == nil {
+			t.Fatalf("expected .env parse error for %q", bad)
+		}
+	}
+
+	envPath := filepath.Join(dir, "dup.env")
+	if err := os.WriteFile(envPath, []byte("DUP=first\nDUP=\"second\\r\\\\line\\n\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	es, err := filestore.New(filestore.Options{Path: envPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotEnv, err := es.Get("DUP")
+	if err != nil || gotEnv.Value != "second\r\\line\n" {
+		t.Fatalf("DUP = (%q, %v)", gotEnv.Value, err)
+	}
+	if err := es.Delete("DUP"); err != nil {
+		t.Fatalf("Delete last .env key: %v", err)
+	}
+	if raw, err := os.ReadFile(envPath); err != nil || len(raw) != 0 {
+		t.Fatalf("expected empty .env after deleting last key, got (%q, %v)", string(raw), err)
+	}
+
+	// .json edge and error cases
+	badJSON := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(badJSON, []byte(`{invalid`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bjs, _ := filestore.New(filestore.Options{Path: badJSON})
+	if _, err := bjs.LoadAll(); err == nil {
+		t.Fatalf("expected JSON load error")
+	}
+	if err := bjs.Set("a", "1"); err == nil {
+		t.Fatalf("expected JSON set error")
+	}
+	if err := bjs.Delete("a"); err == nil {
+		t.Fatalf("expected JSON delete error")
+	}
+
+	emptyJSON := filepath.Join(dir, "empty.json")
+	if err := os.WriteFile(emptyJSON, []byte("   "), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ejs, _ := filestore.New(filestore.Options{Path: emptyJSON})
+	if all, err := ejs.LoadAll(); err != nil || len(all) != 0 {
+		t.Fatalf("empty JSON LoadAll = (%+v, %v)", all, err)
+	}
+	if err := ejs.Delete("missing.nested"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("empty JSON Delete = %v, want ErrNotFound", err)
+	}
+	if err := os.WriteFile(emptyJSON, []byte(`{"scalar":"val"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ejs.Delete("scalar.child"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("non-object JSON parent Delete = %v, want ErrNotFound", err)
+	}
+
+	// .yaml edge and error cases
+	badYAML := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(badYAML, []byte("[\n  unclosed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bys, _ := filestore.New(filestore.Options{Path: badYAML})
+	if _, err := bys.LoadAll(); err == nil {
+		t.Fatalf("expected YAML load error")
+	}
+	if err := bys.Set("a", "1"); err == nil {
+		t.Fatalf("expected YAML set error")
+	}
+	if err := bys.Delete("a"); err == nil {
+		t.Fatalf("expected YAML delete error")
+	}
+
+	seqYAML := filepath.Join(dir, "seq.yaml")
+	if err := os.WriteFile(seqYAML, []byte("- item1\n- item2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sys, _ := filestore.New(filestore.Options{Path: seqYAML})
+	if _, err := sys.LoadAll(); err == nil {
+		t.Fatalf("expected error for non-mapping YAML root")
+	}
+
+	nullYAML := filepath.Join(dir, "null.yaml")
+	if err := os.WriteFile(nullYAML, []byte("null\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nys, _ := filestore.New(filestore.Options{Path: nullYAML})
+	if all, err := nys.LoadAll(); err != nil || len(all) != 0 {
+		t.Fatalf("null YAML LoadAll = (%+v, %v)", all, err)
+	}
+	if err := nys.Delete("missing"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("null YAML Delete = %v, want ErrNotFound", err)
+	}
+	if err := nys.Set("db.pass", "abc_1234"); err != nil {
+		t.Fatalf("null YAML Set failed: %v", err)
+	}
+	if err := nys.Set("db.pass.sub", "fail"); err == nil {
+		t.Fatalf("expected error descending into YAML scalar")
+	}
+	if err := nys.Delete("db.pass.sub"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound deleting through YAML scalar, got %v", err)
+	}
+
+	// .ini edge and error cases
+	for _, bad := range []string{
+		"[unclosed\n",
+		"[]\n",
+		"NO_DELIMITER_LINE\n",
+	} {
+		p := filepath.Join(dir, "bad.ini")
+		if err := os.WriteFile(p, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		is, _ := filestore.New(filestore.Options{Path: p})
+		if _, err := is.LoadAll(); err == nil {
+			t.Fatalf("expected INI error for %q", bad)
+		}
+	}
+
+	newINI := filepath.Join(dir, "fresh.ini")
+	fis, _ := filestore.New(filestore.Options{Path: newINI})
+	if err := fis.Set("top", ""); err != nil {
+		t.Fatalf("Set empty top-level INI: %v", err)
+	}
+	if err := fis.Delete("top"); err != nil {
+		t.Fatalf("Delete last INI key: %v", err)
+	}
+	if raw, err := os.ReadFile(newINI); err != nil || len(raw) != 0 {
+		t.Fatalf("expected empty INI after deleting last key, got (%q, %v)", string(raw), err)
+	}
+
+	secINI := filepath.Join(dir, "fresh-sec.ini")
+	sis, _ := filestore.New(filestore.Options{Path: secINI})
+	if err := sis.Set("auth.token", " tok_with_spaces "); err != nil {
+		t.Fatalf("Set section on empty INI: %v", err)
+	}
+	if got, err := sis.Get("auth.token"); err != nil || got.Value != " tok_with_spaces " {
+		t.Fatalf("Get spaced INI = (%q, %v)", got.Value, err)
+	}
+
+	colonINI := filepath.Join(dir, "colon.ini")
+	if err := os.WriteFile(colonINI, []byte("[sec]\nk : first\nk : 'single_val'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cis, _ := filestore.New(filestore.Options{Path: colonINI})
+	if got, err := cis.Get("sec.k"); err != nil || got.Value != "single_val" {
+		t.Fatalf("duplicate/single-quoted INI = (%q, %v)", got.Value, err)
+	}
+	if err := cis.Set("sec.k", "updated_val"); err != nil {
+		t.Fatalf("update colon INI: %v", err)
+	}
+	if raw, err := os.ReadFile(colonINI); err != nil || !strings.Contains(string(raw), "k : updated_val") {
+		t.Fatalf("colon delimiter not preserved: %q (%v)", string(raw), err)
+	}
+}

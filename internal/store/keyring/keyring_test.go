@@ -215,3 +215,152 @@ func TestKeyringDeletesEmptyIndexAndDefaultsNamespace(t *testing.T) {
 		t.Fatalf("expected error on corrupt index")
 	}
 }
+
+type failingProvider struct {
+	inner   *keyring.MemoryProvider
+	failGet func(service, account string) error
+	failSet func(service, account string) error
+	failDel func(service, account string) error
+}
+
+func (f *failingProvider) Get(service, account string) (string, error) {
+	if f.failGet != nil {
+		if err := f.failGet(service, account); err != nil {
+			return "", err
+		}
+	}
+	return f.inner.Get(service, account)
+}
+
+func (f *failingProvider) Set(service, account, value string) error {
+	if f.failSet != nil {
+		if err := f.failSet(service, account); err != nil {
+			return err
+		}
+	}
+	return f.inner.Set(service, account, value)
+}
+
+func (f *failingProvider) Delete(service, account string) error {
+	if f.failDel != nil {
+		if err := f.failDel(service, account); err != nil {
+			return err
+		}
+	}
+	return f.inner.Delete(service, account)
+}
+
+func TestKeyringProviderErrorsAndEdgeCases(t *testing.T) {
+	mem := keyring.NewMemoryProvider()
+
+	// MemoryProvider Get/Delete on missing service.
+	if _, err := mem.Get("lok:nonexistent", "K"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("MemoryProvider.Get missing service = %v, want ErrNotFound", err)
+	}
+	if err := mem.Delete("lok:nonexistent", "K"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("MemoryProvider.Delete missing service = %v, want ErrNotFound", err)
+	}
+
+	ks, err := keyring.New("edge", mem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Key validation on Get/Delete.
+	if _, err := ks.Get("bad..key"); err == nil {
+		t.Fatalf("expected validation error on Get")
+	}
+	if err := ks.Delete("bad..key"); err == nil {
+		t.Fatalf("expected validation error on Delete")
+	}
+
+	// Updating an existing key with the same length keeps index intact.
+	if err := ks.Set("SAME_LEN", "value_123456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ks.Set("SAME_LEN", "other_654321"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ks.Get("SAME_LEN")
+	if err != nil || got.Value != "other_654321" {
+		t.Fatalf("got = (%+v, %v)", got, err)
+	}
+
+	// Legacy index migration skips stale deleted key and tolerates empty migrated list.
+	if err := mem.Set("lok:edge-legacy", secret.ReservedIndexKey, `["GONE_KEY","KEEP_KEY"]`); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.Set("lok:edge-legacy", "KEEP_KEY", "kept_secret_val"); err != nil {
+		t.Fatal(err)
+	}
+	legacyStore, err := keyring.New("edge-legacy", mem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := legacyStore.List()
+	if err != nil || len(entries) != 1 || entries[0].Key != "KEEP_KEY" {
+		t.Fatalf("legacy List with stale key = (%+v, %v)", entries, err)
+	}
+
+	// Failing provider surfaces errors across Get, Set, Delete, List, LoadAll, and writeIndex.
+	ioErr := errors.New("keyring backend unavailable")
+	fp := &failingProvider{
+		inner:   keyring.NewMemoryProvider(),
+		failGet: func(string, string) error { return ioErr },
+		failSet: func(string, string) error { return ioErr },
+		failDel: func(string, string) error { return ioErr },
+	}
+	fks, err := keyring.New("fail", fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fks.Get("K"); !errors.Is(err, ioErr) {
+		t.Fatalf("Get error = %v, want %v", err, ioErr)
+	}
+	if err := fks.Set("K", "v"); !errors.Is(err, ioErr) {
+		t.Fatalf("Set error = %v, want %v", err, ioErr)
+	}
+	if err := fks.Delete("K"); !errors.Is(err, ioErr) {
+		t.Fatalf("Delete error = %v, want %v", err, ioErr)
+	}
+	if _, err := fks.List(); !errors.Is(err, ioErr) {
+		t.Fatalf("List error = %v, want %v", err, ioErr)
+	}
+	if _, err := fks.LoadAll(); !errors.Is(err, ioErr) {
+		t.Fatalf("LoadAll error = %v, want %v", err, ioErr)
+	}
+
+	// Fail specifically when writing the index after storing value.
+	fpIdx := &failingProvider{
+		inner: keyring.NewMemoryProvider(),
+		failSet: func(_ string, acct string) error {
+			if acct == secret.ReservedIndexKey {
+				return ioErr
+			}
+			return nil
+		},
+	}
+	fksIdx, _ := keyring.New("failidx", fpIdx)
+	if err := fksIdx.Set("K", "val"); !errors.Is(err, ioErr) {
+		t.Fatalf("Set index write error = %v, want %v", err, ioErr)
+	}
+
+	// Fail reading secret value during LoadAll and during legacy index migration.
+	fpVal := &failingProvider{
+		inner: keyring.NewMemoryProvider(),
+		failGet: func(_ string, acct string) error {
+			if acct != secret.ReservedIndexKey {
+				return ioErr
+			}
+			return nil
+		},
+	}
+	_ = fpVal.inner.Set("lok:failval", secret.ReservedIndexKey, `[{"key":"K","length":3}]`)
+	fksVal, _ := keyring.New("failval", fpVal)
+	if _, err := fksVal.LoadAll(); !errors.Is(err, ioErr) {
+		t.Fatalf("LoadAll value read error = %v, want %v", err, ioErr)
+	}
+	_ = fpVal.inner.Set("lok:failval", secret.ReservedIndexKey, `["K"]`)
+	if _, err := fksVal.List(); !errors.Is(err, ioErr) {
+		t.Fatalf("legacy List value read error = %v, want %v", err, ioErr)
+	}
+}

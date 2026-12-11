@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/url"
 	"os"
 	"runtime"
@@ -205,5 +206,125 @@ func TestRunRefusesDangerousEnvNamesWithoutStarting(t *testing.T) {
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
 		t.Fatalf("command must not start when a dangerous variable is present")
+	}
+}
+
+type failingWriter struct {
+	err error
+}
+
+func (f failingWriter) Write([]byte) (int, error) {
+	return 0, f.err
+}
+
+func TestRedactorEdgeCasesAndWriteErrors(t *testing.T) {
+	// Zero secrets passes through directly and Flush on empty buffer is a no-op.
+	var passBuf bytes.Buffer
+	pass := runner.NewRedactor(&passBuf, nil)
+	if _, err := pass.Write([]byte("plain text")); err != nil {
+		t.Fatalf("passthrough Write: %v", err)
+	}
+	if err := pass.Flush(); err != nil {
+		t.Fatalf("empty Flush: %v", err)
+	}
+	if passBuf.String() != "plain text" {
+		t.Fatalf("got %q, want plain text", passBuf.String())
+	}
+
+	// Duplicate secret values and empty EnvName falling back to Key.
+	dupSecrets := []secret.Secret{
+		{Entry: secret.Entry{Key: "alpha_key", EnvName: ""}, Value: "shared_secret_val"},
+		{Entry: secret.Entry{Key: "BETA_KEY", EnvName: "BETA_KEY"}, Value: "shared_secret_val"},
+	}
+	var dupOut bytes.Buffer
+	dupRed := runner.NewRedactor(&dupOut, dupSecrets)
+	if _, err := dupRed.Write([]byte("v=shared_secret_val\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := dupRed.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(dupOut.String(), "[REDACTED:") || strings.Contains(dupOut.String(), "shared_secret_val") {
+		t.Fatalf("unexpected dup redaction: %q", dupOut.String())
+	}
+
+	// Write error propagation on Write and on Flush.
+	writeErr := errors.New("disk full")
+	r1 := runner.NewRedactor(failingWriter{err: writeErr}, []secret.Secret{
+		{Entry: secret.Entry{Key: "K", EnvName: "K"}, Value: "secret_value_1234"},
+	})
+	if _, err := r1.Write([]byte("normal text\n")); !errors.Is(err, writeErr) {
+		t.Fatalf("expected writeErr on Write, got %v", err)
+	}
+
+	r2 := runner.NewRedactor(failingWriter{err: writeErr}, []secret.Secret{
+		{Entry: secret.Entry{Key: "K", EnvName: "K"}, Value: "secret_value_1234"},
+	})
+	// Partial secret prefix stays buffered during Write, then fails in Flush.
+	if _, err := r2.Write([]byte("secr")); err != nil {
+		t.Fatalf("partial buffered Write returned unexpected error: %v", err)
+	}
+	if err := r2.Flush(); !errors.Is(err, writeErr) {
+		t.Fatalf("expected writeErr on Flush, got %v", err)
+	}
+}
+
+func TestRunEdgeCasesAndSignals(t *testing.T) {
+	if _, err := runner.Run(context.Background(), runner.Options{}); err == nil {
+		t.Fatalf("expected error for empty Command")
+	}
+
+	var out, errOut bytes.Buffer
+	if _, err := runner.Run(context.Background(), runner.Options{
+		Command: []string{"/nonexistent/lok-test-binary"},
+		Stdout:  &out,
+		Stderr:  &errOut,
+	}); err == nil {
+		t.Fatalf("expected start error for nonexistent binary")
+	}
+
+	if _, err := runner.Run(context.Background(), runner.Options{
+		Command: []string{"echo"},
+		Secrets: []secret.Secret{
+			{Entry: secret.Entry{Key: "LD_PRELOAD", EnvName: "LD_PRELOAD", Source: "file:.env"}, Value: "/tmp/evil.so"},
+		},
+		Stdout: &out,
+		Stderr: &errOut,
+	}); err == nil {
+		t.Fatalf("expected refusal for LD_PRELOAD")
+	}
+
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX sh/pwd test")
+	}
+
+	// Run with 0 secrets, Dir set, ForwardSignals: true, and BaseEnv explicitly nil.
+	workDir := t.TempDir()
+	out.Reset()
+	errOut.Reset()
+	code, err := runner.Run(context.Background(), runner.Options{
+		Command:        []string{"sh", "-c", "pwd"},
+		Dir:            workDir,
+		Stdout:         &out,
+		Stderr:         &errOut,
+		ForwardSignals: true,
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("Run with Dir/ForwardSignals failed: code=%d err=%v", code, err)
+	}
+	if !strings.Contains(out.String(), workDir) {
+		t.Fatalf("pwd = %q, want contains %q", out.String(), workDir)
+	}
+
+	// Flush error from stdout propagates from Run.
+	if code, err := runner.Run(context.Background(), runner.Options{
+		Command: []string{"sh", "-c", "printf 'secr'"},
+		Secrets: []secret.Secret{
+			{Entry: secret.Entry{Key: "K", EnvName: "K"}, Value: "secret_value_1234"},
+		},
+		Stdout: failingWriter{err: errors.New("broken stdout")},
+		Stderr: &errOut,
+	}); err == nil || code != 1 {
+		t.Fatalf("expected Run flush error, got code=%d err=%v", code, err)
 	}
 }

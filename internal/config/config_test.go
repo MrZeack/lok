@@ -189,3 +189,86 @@ func TestLoadRejectsEmptyFilePathAndOversizedConfig(t *testing.T) {
 		t.Fatalf("expected error when config exceeds 1 MiB")
 	}
 }
+
+func TestDefaultsKeyringEnabledAndLoadErrors(t *testing.T) {
+	def := config.Default()
+	if def.Namespace != "default" || !def.KeyringEnabled() {
+		t.Fatalf("unexpected Default(): %+v", def)
+	}
+	var nilCfg *config.Config
+	if !nilCfg.KeyringEnabled() {
+		t.Fatalf("(*Config)(nil).KeyringEnabled() = false, want true")
+	}
+
+	dir := t.TempDir()
+	disabledPath := filepath.Join(dir, "disabled.yaml")
+	if err := os.WriteFile(disabledPath, []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(disabledPath)
+	if err != nil || cfg.KeyringEnabled() {
+		t.Fatalf("expected keyring: false loaded cleanly, got (%+v, %v)", cfg, err)
+	}
+
+	if _, err := config.Load(filepath.Join(dir, "missing.yaml")); err == nil {
+		t.Fatalf("expected error for missing config file")
+	}
+	subDir := filepath.Join(dir, "as-dir")
+	if err := os.MkdirAll(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(subDir); err == nil {
+		t.Fatalf("expected error loading directory as config")
+	}
+
+	badFileEntry := filepath.Join(dir, "bad-file-entry.yaml")
+	if err := os.WriteFile(badFileEntry, []byte("files:\n  - [1, 2]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(badFileEntry); err == nil {
+		t.Fatalf("expected error for non-scalar/non-map files entry")
+	}
+
+	badListFiles := filepath.Join(dir, "bad-list.yaml")
+	if err := os.WriteFile(badListFiles, []byte("files: \"not-a-list\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(badListFiles); err == nil {
+		t.Fatalf("expected error for invalid files list")
+	}
+}
+
+func TestDiscoverStopsAtHomeDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX HOME env test")
+	}
+	outer := t.TempDir()
+	fakeHome := filepath.Join(outer, "home")
+	nested := filepath.Join(fakeHome, "work", "proj")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outer, "lok.yaml"), []byte("keyring: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", fakeHome)
+
+	// Should stop at fakeHome and NOT pick up outer/lok.yaml.
+	found, err := config.Discover(nested)
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if found != "" {
+		t.Fatalf("Discover = %q, want empty when stopping at HOME", found)
+	}
+
+	// Config directly inside fakeHome IS discovered.
+	homeCfg := filepath.Join(fakeHome, ".lok.yaml")
+	if err := os.WriteFile(homeCfg, []byte("keyring: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found, err = config.Discover(nested)
+	if err != nil || found != homeCfg {
+		t.Fatalf("Discover = (%q, %v), want %q", found, err, homeCfg)
+	}
+}

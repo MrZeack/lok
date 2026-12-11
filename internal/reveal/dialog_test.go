@@ -125,7 +125,29 @@ func TestWindowsDialogUsesSystemPowerShellAndPassesTextViaEnv(t *testing.T) {
 	}
 }
 
-func TestDialogForUnsupportedPlatform(t *testing.T) {
+func TestDialogForSupportedAndUnsupportedPlatforms(t *testing.T) {
+	exists := func(p string) bool { return p == "/usr/bin/zenity" }
+
+	dDarwin, err := dialogFor("darwin", "K", "s", envLookup(hostileEnv), exists)
+	if err != nil || dDarwin.path != "/usr/bin/osascript" {
+		t.Fatalf("dialogFor(darwin) = (%q, %v)", dDarwin.path, err)
+	}
+
+	dLinuxWayland, err := dialogFor("linux", "K", "s", envLookup(map[string]string{"WAYLAND_DISPLAY": "wayland-0"}), exists)
+	if err != nil || dLinuxWayland.path != "/usr/bin/zenity" {
+		t.Fatalf("dialogFor(linux wayland) = (%q, %v)", dLinuxWayland.path, err)
+	}
+
+	dFreeBSD, err := dialogFor("freebsd", "K", "s", envLookup(map[string]string{"DISPLAY": ":0"}), exists)
+	if err != nil || dFreeBSD.path != "/usr/bin/zenity" {
+		t.Fatalf("dialogFor(freebsd) = (%q, %v)", dFreeBSD.path, err)
+	}
+
+	dWin, err := dialogFor("windows", "K", "s", envLookup(map[string]string{"SystemRoot": `C:\Windows`}), exists)
+	if err != nil || !strings.HasSuffix(dWin.path, `powershell.exe`) {
+		t.Fatalf("dialogFor(windows) = (%q, %v)", dWin.path, err)
+	}
+
 	if _, err := dialogFor("plan9", "K", "s", envLookup(nil), func(string) bool { return false }); err == nil {
 		t.Fatalf("expected unsupported platform error")
 	}

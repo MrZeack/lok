@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/MrZeack/lok/internal/reveal"
 )
@@ -170,4 +171,56 @@ func TestConfirmRequiresOSPresenceApprovalLast(t *testing.T) {
 			t.Fatalf("presence got (%q, %q)", gotKey, gotSource)
 		}
 	})
+}
+
+type failAfterNWriter struct {
+	failOn int
+	calls  int
+	err    error
+}
+
+func (w *failAfterNWriter) Write(p []byte) (int, error) {
+	w.calls++
+	if w.calls >= w.failOn {
+		return 0, w.err
+	}
+	return len(p), nil
+}
+
+func TestConfirmHandlesRandAndWriterErrors(t *testing.T) {
+	writeErr := errors.New("stderr closed")
+	if err := reveal.Confirm(reveal.Options{
+		Key:       "K",
+		Source:    "file:.env",
+		In:        strings.NewReader("y\n"),
+		PromptOut: &failAfterNWriter{failOn: 1, err: writeErr},
+		IsTTY:     true,
+		Presence:  func(string, string) error { return nil },
+	}); !errors.Is(err, writeErr) {
+		t.Fatalf("expected writeErr on first prompt, got %v", err)
+	}
+
+	if err := reveal.Confirm(reveal.Options{
+		Key:       "K",
+		Source:    "file:.env",
+		In:        strings.NewReader("y\nK 0000\n"),
+		PromptOut: &failAfterNWriter{failOn: 2, err: writeErr},
+		IsTTY:     true,
+		Rand:      bytes.NewReader([]byte{0x01, 0x02}),
+		Presence:  func(string, string) error { return nil },
+	}); !errors.Is(err, writeErr) {
+		t.Fatalf("expected writeErr on second prompt, got %v", err)
+	}
+
+	if err := reveal.Confirm(reveal.Options{
+		Key:       "K",
+		Source:    "file:.env",
+		In:        strings.NewReader("y\n"),
+		PromptOut: &bytes.Buffer{},
+		IsTTY:     true,
+		Rand:      iotest.ErrReader(errors.New("entropy unavailable")),
+		Presence:  func(string, string) error { return nil },
+	}); err == nil || !strings.Contains(err.Error(), "entropy unavailable") {
+		t.Fatalf("expected rand error, got %v", err)
+	}
 }

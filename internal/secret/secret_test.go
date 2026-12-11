@@ -2,10 +2,12 @@ package secret_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/MrZeack/lok/internal/secret"
 )
@@ -210,6 +212,24 @@ func TestGenerateValidationErrors(t *testing.T) {
 	for _, opts := range cases {
 		if _, err := secret.Generate(opts); err == nil {
 			t.Errorf("Generate(%+v) expected error, got nil", opts)
+		}
+	}
+
+	// Default options produce a 32-char URL-safe secret.
+	defVal, err := secret.Generate(secret.GenerateOptions{})
+	if err != nil || len(defVal) != secret.DefaultGenerateLength {
+		t.Fatalf("Generate(default) = (%d chars, %v)", len(defVal), err)
+	}
+
+	// Reader errors propagate for alphabet, base64, and uuid formats.
+	readErr := errors.New("rng broken")
+	for _, fmtType := range []secret.Format{secret.FormatHex, secret.FormatBase64, secret.FormatUUID} {
+		if _, err := secret.Generate(secret.GenerateOptions{
+			Format: fmtType,
+			Length: 16,
+			Rand:   iotest.ErrReader(readErr),
+		}); !errors.Is(err, readErr) {
+			t.Errorf("Generate(%s) with failing reader = %v, want %v", fmtType, err, readErr)
 		}
 	}
 }
