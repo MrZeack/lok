@@ -6,7 +6,7 @@ DIST_DIR := dist
 BIN_PATH := $(DIST_DIR)/$(BIN_NAME)
 # Same default as scripts/install.sh; override only on the command line (make install-bin PREFIX=...).
 PREFIX := $(HOME)/.local
-MIN_COVERAGE ?= 80
+MIN_COVERAGE ?= 90
 
 .PHONY: env install lint vuln test build install-bin ops-test check bump clean
 

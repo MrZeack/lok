@@ -61,9 +61,9 @@ jobs:
           fi
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/, "", $3); print $3}')
           echo "Total statement coverage: ${total}%"
-          # POSIX-shell tests skip on Windows, so the 80% gate applies where the full suite runs.
+          # POSIX-shell tests skip on Windows, so the 90% gate applies where the full suite runs.
           if [ "${{ runner.os }}" != "Windows" ]; then
-            awk -v cov="$total" 'BEGIN { if (cov + 0 < 80) { exit 1 } }'
+            awk -v cov="$total" 'BEGIN { if (cov + 0 < 90) { exit 1 } }'
           fi
 
       - name: Build binary
