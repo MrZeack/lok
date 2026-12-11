@@ -111,7 +111,7 @@ files:
       - db.host
 ```
 
-Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden → keyring del SO (mayor precedencia). Las llaves anidadas (`db.password`, `[database] password`) se inyectan en `SNAKE_CASE` mayúsculas (`DB_PASSWORD`, `DATABASE_PASSWORD`).
+Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden → keyring del SO (mayor precedencia). Las llaves anidadas (`db.password`, `[database] password`) se inyectan en `SNAKE_CASE` mayúsculas (`DB_PASSWORD`, `DATABASE_PASSWORD`). Consulta [la guía de configuración](docs/CONFIG.md) para ver todos los campos (`namespace`, `keyring`, `files`, `format`, `optional`, `include`, `exclude`), defaults, formatos y reglas de validación.
 
 ## Estructura
 
@@ -134,6 +134,7 @@ Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden
 
 ## Documentación
 
+- [Configuración (`lok.yaml`)](docs/CONFIG.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Avance y decisiones](docs/PROGRESS.md)
 - [Decisiones aplazadas](docs/DEFERRED-DECISIONS.md)

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Guía completa de referencia de `lok.yaml` en `docs/CONFIG.md` con todos los campos, defaults, formatos aceptados, validación y precedencia con flags CLI.
+
 ### Security
 
 - Toolchain fijado en `go1.27.5` para corregir `GO-2026-7038` en `encoding/json` (`govulncheck`).
