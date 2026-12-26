@@ -136,6 +136,7 @@ Precedencia en `run`: archivos de `lok.yaml` en orden → archivos `-f` en orden
 
 - [Configuración (`lok.yaml`)](docs/CONFIG.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
+- [Modelo de amenazas](docs/THREAT-MODEL.md)
 - [Avance y decisiones](docs/PROGRESS.md)
 - [Decisiones aplazadas](docs/DEFERRED-DECISIONS.md)
 - [Changelog](CHANGELOG.md)
