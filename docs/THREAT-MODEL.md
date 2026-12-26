@@ -33,7 +33,6 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
 - N1 Un comando de `run` que transforma, guarda o envía el secreto a propósito (`| rev`, hex, red). Reason: P4 es de confianza. Source: README «Limitaciones conocidas».
 - N2 Lectura directa del keyring o aprobación del diálogo mediante automatización de UI por un proceso del mismo usuario. Reason: riesgo aceptado hasta D-3/D-1. Source: `docs/DEFERRED-DECISIONS.md` D-3.
 - N3 Secretos de menos de 4 bytes sin redactar. Reason: falsos positivos. Source: README.
-- N4 Falta de verificación de ACL de `lok.yaml` en Windows. Reason: aplazado. Source: D-4.
 
 ## Validation
 - V1 Un hallazgo nombra el principal, el archivo o argumento que controla, la ruta en el código y el valor o efecto observado con secretos ficticios.
@@ -67,7 +66,7 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
 - input: `lok.yaml`, `.lok.yaml`, `lok.yml`, `.lok.yml` y las rutas de `files`
 - invariants:
   - I8 La búsqueda se detiene en el directorio con `.git` o en `$HOME`. Enforced: `internal/config/config.go` `Discover`.
-  - I9 Un archivo descubierto debe ser regular, del usuario actual, no escribible por grupo u otros y de ≤ 1 MiB, comprobado sobre el descriptor abierto. Enforced: `internal/config/config.go` `readConfigFile`; `internal/config/trust_unix.go` `checkTrusted`.
+  - I9 Un archivo descubierto debe ser regular, del usuario actual, no escribible por grupo u otros y de ≤ 1 MiB, comprobado sobre el descriptor abierto; en Windows, propietario el usuario, SYSTEM o Administradores y ninguna entrada de la ACL que conceda escritura, `WRITE_DAC`, `WRITE_OWNER` o `DELETE` a otra cuenta. Enforced: `internal/config/config.go` `readConfigFile`; `internal/config/trust_unix.go` y `trust_windows.go` `checkTrusted`.
   - I10 Campos desconocidos y namespaces inválidos se rechazan. Enforced: `internal/config/config.go` `load`.
   - I19 Un archivo descubierto solo se usa si su ruta y el SHA-256 de los bytes parseados están aprobados; aprobar exige TTY. Enforced: `internal/cli/app.go` `loadConfig`; `internal/cli/commands.go` `cmdAllow`; `internal/config/allow.go` `AllowList`.
 - sinks: rutas de archivos de secretos, namespace del keyring.

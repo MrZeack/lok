@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Toolchain fijado en `go1.27.5` para corregir `GO-2026-7038` en `encoding/json` (`govulncheck`).
 - Un repositorio clonado ya no puede inyectar con su `lok.yaml` variables como `GOFLAGS=-toolexec` en comandos confiables: aprobación explícita y bloqueo de variables de toolchains, pagers, editores, proxies y CA (`GOFLAGS`, `CC`, `LESSOPEN`, `GCONV_PATH`, `HTTPS_PROXY`, `SSL_CERT_FILE`, `CGO_*`, `CARGO_*`, `PIP_*`…).
+- En Windows, un `lok.yaml` descubierto se rechaza si es de otro usuario o si su ACL concede escritura a otras cuentas (antes se aceptaba cualquiera).
 - `lok init` ya no escribe a través de un symlink `lok.yaml`.
 - Los archivos de secretos se leen solo si son regulares y de ≤ 1 MiB (una FIFO bloqueaba `list`/`run`).
 - La redacción cubre también la forma escapada en JSON y la Base64 de textos que contienen el secreto (p. ej. Basic auth).

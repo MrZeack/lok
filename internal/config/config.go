@@ -180,7 +180,7 @@ func readConfigFile(path string, requireTrusted bool) ([]byte, error) {
 		return nil, fmt.Errorf("config %q is not a regular file", path)
 	}
 	if requireTrusted {
-		if err := checkTrusted(path, info); err != nil {
+		if err := checkTrusted(path, f, info); err != nil {
 			return nil, err
 		}
 	}

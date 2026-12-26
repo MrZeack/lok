@@ -26,9 +26,4 @@
 
 ## D-4. Verificar propietario y ACL de lok.yaml descubierto en Windows
 
-- **Estado:** abierta (2026-12-08).
-- **Provisional:** `internal/config/trust_windows.go` acepta cualquier `lok.yaml` descubierto; en Windows solo protege el límite de búsqueda (raíz del repositorio o `$HOME`).
-- **Motivo:** leer el propietario y la DACL exige `golang.org/x/sys/windows` y pruebas en Windows que no hay en la máquina local.
-- **Retomar cuando:** antes de `v0.4.0` (retrasado desde `v0.2.0` por decisión explícita del usuario en `v0.3.0`).
-- **Riesgo si se olvida:** otro usuario local con permiso de escritura en un directorio ancestro puede plantar un `lok.yaml` que cargue sus archivos de secretos.
-- **Decide:** agente.
+- **Estado:** resuelta (2026-12-26): `internal/config/trust_windows.go` comprueba propietario y DACL sobre el descriptor abierto; ver I9 en [THREAT-MODEL](THREAT-MODEL.md) y [CONFIG](CONFIG.md).

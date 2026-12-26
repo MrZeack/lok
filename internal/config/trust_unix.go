@@ -8,7 +8,7 @@ import (
 	"syscall"
 )
 
-func checkTrusted(path string, info os.FileInfo) error {
+func checkTrusted(path string, _ *os.File, info os.FileInfo) error {
 	if info.Mode().Perm()&0o022 != 0 {
 		return fmt.Errorf("refusing config %q: writable by group or others (run: chmod go-w %q)", path, path)
 	}
