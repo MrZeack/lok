@@ -78,7 +78,7 @@ func (a AllowList) read() (allowFile, error) {
 	if err != nil {
 		return empty, fmt.Errorf("read allow list %q: %w", a.Path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: a close error cannot lose data
 	raw, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
 	if err != nil {
 		return empty, fmt.Errorf("read allow list %q: %w", a.Path, err)

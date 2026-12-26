@@ -3,6 +3,7 @@ package main_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +37,8 @@ func runLok(bin, dir, stdin string, args ...string) (stdout, stderr string, exit
 	cmd.Stderr = &errBuf
 	err := cmd.Run()
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
 			return outBuf.String(), errBuf.String(), ee.ExitCode()
 		}
 		return outBuf.String(), errBuf.String(), -1

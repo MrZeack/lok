@@ -166,11 +166,11 @@ func load(path string, requireTrusted bool) (*Config, error) {
 }
 
 func readConfigFile(path string, requireTrusted bool) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the user chose this path (-c or discovery); trust checks follow
 	if err != nil {
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: a close error cannot lose data
 
 	info, err := f.Stat()
 	if err != nil {

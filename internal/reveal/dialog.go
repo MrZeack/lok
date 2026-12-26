@@ -41,7 +41,7 @@ func OSPresence(key, source string) error {
 func runDialog(d dialog) error {
 	ctx, cancel := context.WithTimeout(context.Background(), dialogTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, d.path, d.args...)
+	cmd := exec.CommandContext(ctx, d.path, d.args...) //nolint:gosec // fixed system dialog binary; the message is passed as data
 	cmd.Env = d.env
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
@@ -50,7 +50,7 @@ func runDialog(d dialog) error {
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {
-			return fmt.Errorf("%w: %v", ErrPresenceUnavailable, err)
+			return fmt.Errorf("%w: %w", ErrPresenceUnavailable, err)
 		}
 		exitCode = exitErr.ExitCode()
 	}

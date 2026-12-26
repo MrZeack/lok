@@ -13,12 +13,7 @@
 
 ## D-2. Linter estático `golangci-lint` en máquina local y CI
 
-- **Estado:** abierta (2026-12-08).
-- **Provisional:** `Makefile` (`lint`) y `.github/workflows/ci.yml` ejecutan `gofmt -l` y `go vet ./...`, y corren `golangci-lint run ./...` solo si el binario está presente localmente (`TEST-5` adaptado al entorno Go sin instalar herramientas globales sin autorización, `TOOL-1`).
-- **Motivo:** `golangci-lint` no está instalado en la máquina local y `TOOL-1` prohíbe instalar herramientas globales sin permiso explícito.
-- **Retomar cuando:** el usuario autorice instalar `golangci-lint` o se agregue `.golangci.yml` con versión fijada en CI en `v0.4.0`.
-- **Riesgo si se olvida:** análisis estático menos estricto que una configuración completa de `golangci-lint` (aunque `go vet` y `gofmt` siguen activos en cada ejecución).
-- **Decide:** usuario.
+- **Estado:** resuelta (2026-12-26): fijado en `tools/lint.mod` y ejecutado por `make lint` y CI; ver [ARCHITECTURE](ARCHITECTURE.md#calidad-estática).
 
 ## D-3. Presencia del usuario a nivel de SO para `--reveal` y acceso al keyring
 

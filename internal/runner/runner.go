@@ -100,7 +100,7 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		cmdStderr = errRedactor
 	}
 
-	cmd := exec.CommandContext(ctx, opts.Command[0], opts.Command[1:]...)
+	cmd := exec.CommandContext(ctx, opts.Command[0], opts.Command[1:]...) //nolint:gosec // running the user's command is the purpose of lok run
 	cmd.Env = MergeEnv(baseEnv, opts.Secrets)
 	cmd.Dir = opts.Dir
 	cmd.Stdin = opts.Stdin

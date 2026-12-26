@@ -17,6 +17,7 @@ env:
 install: env
 	@go mod download
 	@go mod verify
+	@go mod download -modfile=tools/lint.mod
 
 lint: env
 	@unformatted=$$(gofmt -l .); \
@@ -26,10 +27,7 @@ lint: env
 		exit 1; \
 	fi
 	@go vet ./...
-	@# DEFERRED(D-2): run golangci-lint automatically once installed/configured
-	@if command -v golangci-lint >/dev/null 2>&1; then \
-		golangci-lint run ./...; \
-	fi
+	@go tool -modfile=tools/lint.mod golangci-lint run ./...
 
 vuln: env
 	@go tool govulncheck ./...

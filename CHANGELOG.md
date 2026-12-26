@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guía completa de referencia de `lok.yaml` en `docs/CONFIG.md` con todos los campos, defaults, formatos aceptados, validación y precedencia con flags CLI.
 - `lok allow [--revoke] [ruta]` aprueba en una terminal el `lok.yaml` descubierto; `lok init` aprueba el archivo que crea.
 - Modelo de amenazas en `docs/THREAT-MODEL.md`.
+- `golangci-lint` fijado en `tools/lint.mod` y ejecutado por `make lint` y CI (incluye `gosec` y `errorlint`).
 
 ### Changed
 

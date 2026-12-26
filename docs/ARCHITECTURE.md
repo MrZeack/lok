@@ -22,6 +22,12 @@
   2. Archivos pasados con `-f` en orden de aparición.
   3. Keyring del SO (mayor precedencia), habilitado por defecto salvo `--no-keyring`, `keyring: false` en `lok.yaml`, o invocación exclusivamente con `-f` sin `lok.yaml`/`-n`/`--keyring` (permite operar en contenedores Linux sin D-Bus).
 
+## Calidad estática
+
+- `make lint` y CI (en los tres sistemas) ejecutan `gofmt`, `go vet` y `golangci-lint` con la configuración de `.golangci.yml` (linters `standard` más `gosec`, `errorlint`, `bodyclose`, `misspell` y `unconvert`; `gosec` no se aplica a los tests).
+- `golangci-lint` está fijado como `tool` en `tools/lint.mod`, separado de `go.mod` para no mezclar sus dependencias con las del binario; se ejecuta con `go tool -modfile=tools/lint.mod golangci-lint` sin instalación global.
+- Toda excepción de `gosec` en código de producción va en la línea afectada como `//nolint:gosec // <motivo>`.
+
 ## Versionado y distribución
 
 - Fuente única de versión: archivo `VERSION` en la raíz, embebido vía `//go:embed VERSION` en `version.go` (`REL-1`).
