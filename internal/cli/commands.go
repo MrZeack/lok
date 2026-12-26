@@ -386,8 +386,11 @@ func (a *App) cmdInit(args []string) int {
 	}
 
 	targetPath := filepath.Join(cwd, "lok.yaml")
-	if !*force {
-		if _, err := os.Stat(targetPath); err == nil {
+	if info, err := os.Lstat(targetPath); err == nil {
+		if !info.Mode().IsRegular() {
+			return a.errorf("refusing to write %s: not a regular file (symlink or special file)", targetPath)
+		}
+		if !*force {
 			return a.errorf("%s already exists (use --force to overwrite)", targetPath)
 		}
 	}
@@ -415,11 +418,30 @@ func (a *App) cmdInit(args []string) int {
 		b.WriteString("#     optional: true\n")
 	}
 
-	if err := os.WriteFile(targetPath, []byte(b.String()), 0o644); err != nil {
+	if err := writeNewConfig(targetPath, []byte(b.String()), *force); err != nil {
 		return a.errorf("write %s: %v", targetPath, err)
 	}
 	_, _ = fmt.Fprintf(a.Stdout, "Created %s (namespace: %s)\n", targetPath, ns)
 	return 0
+}
+
+// writeNewConfig creates path exclusively (O_EXCL never follows a symlink, even a dangling
+// one); with overwrite it first removes the regular file the caller already checked.
+func writeNewConfig(path string, data []byte, overwrite bool) error {
+	if overwrite {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func flagWasSet(fs *flag.FlagSet, names ...string) bool {

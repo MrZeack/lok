@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -717,5 +718,40 @@ func TestRunWithoutDoubleDashAndErrors(t *testing.T) {
 	}
 	if code := h.run("", "-f", envPath, "--", "sh", "-c", "echo ok"); code != 1 || !strings.Contains(h.stderr.String(), "refusing to inject") {
 		t.Fatalf("expected run to refuse PATH secret, code=%d stderr=%q", code, h.stderr.String())
+	}
+}
+
+func TestInitNeverWritesThroughSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	outside := t.TempDir()
+	for _, force := range []bool{false, true} {
+		h := newHarness(t)
+		dangling := filepath.Join(outside, fmt.Sprintf("planted-%v.yaml", force))
+		existing := filepath.Join(outside, fmt.Sprintf("existing-%v.yaml", force))
+		if err := os.WriteFile(existing, []byte("keep\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range []string{dangling, existing} {
+			link := filepath.Join(h.dir, "lok.yaml")
+			_ = os.Remove(link)
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"init"}
+			if force {
+				args = append(args, "--force")
+			}
+			if code := h.run("", args...); code == 0 {
+				t.Fatalf("init %v through symlink to %s succeeded", args, target)
+			}
+		}
+		if _, err := os.Stat(dangling); !os.IsNotExist(err) {
+			t.Fatalf("init created a file outside the project through a symlink (force=%v)", force)
+		}
+		if data, _ := os.ReadFile(existing); string(data) != "keep\n" {
+			t.Fatalf("init overwrote a file outside the project (force=%v): %q", force, data)
+		}
 	}
 }
