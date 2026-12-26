@@ -10,10 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Guía completa de referencia de `lok.yaml` en `docs/CONFIG.md` con todos los campos, defaults, formatos aceptados, validación y precedencia con flags CLI.
+- `lok allow [--revoke] [ruta]` aprueba en una terminal el `lok.yaml` descubierto; `lok init` aprueba el archivo que crea.
+- Modelo de amenazas en `docs/THREAT-MODEL.md`.
+
+### Changed
+
+- **Incompatible:** un `lok.yaml` descubierto solo se usa tras aprobarlo con `lok allow`, y cualquier edición exige aprobarlo de nuevo. Los proyectos existentes deben ejecutar `lok allow` una vez (o usar `-c`/`--no-config`).
 
 ### Security
 
 - Toolchain fijado en `go1.27.5` para corregir `GO-2026-7038` en `encoding/json` (`govulncheck`).
+- Un repositorio clonado ya no puede inyectar con su `lok.yaml` variables como `GOFLAGS=-toolexec` en comandos confiables: aprobación explícita y bloqueo de variables de toolchains, pagers, editores, proxies y CA (`GOFLAGS`, `CC`, `LESSOPEN`, `GCONV_PATH`, `HTTPS_PROXY`, `SSL_CERT_FILE`, `CGO_*`, `CARGO_*`, `PIP_*`…).
+- `lok init` ya no escribe a través de un symlink `lok.yaml`.
+- Los archivos de secretos se leen solo si son regulares y de ≤ 1 MiB (una FIFO bloqueaba `list`/`run`).
+- La redacción cubre también la forma escapada en JSON y la Base64 de textos que contienen el secreto (p. ej. Basic auth).
+- El origen se muestra entre comillas en el prompt y el diálogo de `--reveal`, evitando que una ruta inyecte líneas o secuencias de terminal.
 
 ## [0.3.1] - 2026-12-08
 

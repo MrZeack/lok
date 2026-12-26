@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -53,6 +55,8 @@ type Config struct {
 	Files     []FileSource `yaml:"files,omitempty"`
 	Path      string       `yaml:"-"`
 	BaseDir   string       `yaml:"-"`
+	// Digest is the hex SHA-256 of the exact bytes parsed, for AllowList checks.
+	Digest string `yaml:"-"`
 }
 
 // Default returns the default configuration when no lok.yaml exists.
@@ -121,9 +125,11 @@ func load(path string, requireTrusted bool) (*Config, error) {
 		return nil, err
 	}
 
+	sum := sha256.Sum256(data)
 	cfg := &Config{
 		Path:    absPath,
 		BaseDir: filepath.Dir(absPath),
+		Digest:  hex.EncodeToString(sum[:]),
 	}
 
 	if len(bytes.TrimSpace(data)) > 0 {

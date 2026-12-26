@@ -88,14 +88,15 @@ lok init
 | `lok get [flags] <KEY>` | Muestra vista parcial enmascarada (`--reveal` solo TTY + doble confirmación) |
 | `lok list [flags]` | Lista `KEY` (`key -> ENV` solo si difiere), `LENGTH` y `SOURCE` (`--json` disponible) |
 | `lok rm [flags] <KEY>` | Elimina una llave del keyring o archivo |
-| `lok init [--namespace <ns>]` | Crea `lok.yaml` inicial en el directorio actual |
+| `lok init [--namespace <ns>]` | Crea y aprueba `lok.yaml` inicial en el directorio actual |
+| `lok allow [--revoke] [ruta]` | Aprueba (exige TTY) o retira la aprobación del `lok.yaml` descubierto |
 | `lok version` / `--version` | Muestra la versión leída de `VERSION` |
 
 Flags comunes: `-n/--namespace`, `-f/--file` (repetible en `run`/`list`), `--format` (`env|json|yaml|ini`), `-c/--config`, `--no-config`, `--no-keyring`, `--keyring`.
 
 ## Configuración de proyecto (`lok.yaml`)
 
-`lok` busca `lok.yaml` o `.lok.yaml` hacia arriba desde el directorio actual hasta la raíz del repositorio (directorio con `.git`) o `$HOME`, y rechaza un archivo descubierto que no sea del usuario actual o que el grupo u otros puedan escribir (en Windows aún no se verifica, [D-4](docs/DEFERRED-DECISIONS.md#d-4-verificar-propietario-y-acl-de-lokyaml-descubierto-en-windows)). Nunca almacena valores de secretos:
+`lok` busca `lok.yaml` o `.lok.yaml` hacia arriba desde el directorio actual hasta la raíz del repositorio (directorio con `.git`) o `$HOME`, y rechaza un archivo descubierto que no sea del usuario actual o que el grupo u otros puedan escribir (en Windows aún no se verifica, [D-4](docs/DEFERRED-DECISIONS.md#d-4-verificar-propietario-y-acl-de-lokyaml-descubierto-en-windows)). Un archivo descubierto solo se usa tras aprobarlo con `lok allow` en una terminal (muestra namespace, keyring y archivos que cargará); cualquier cambio de contenido exige aprobarlo de nuevo, porque tras `git clone` los archivos de un repositorio ajeno son tuyos y la verificación de propietario no los distingue. `lok init` aprueba el archivo que crea; `lok allow --revoke` retira la aprobación. Nunca almacena valores de secretos:
 
 ```yaml
 namespace: my-project

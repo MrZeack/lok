@@ -34,6 +34,8 @@ type App struct {
 	Rand            io.Reader
 	// ConfirmPresence shows the native OS approval dialog for --reveal; nil fails closed.
 	ConfirmPresence func(key, source string) error
+	// AllowListPath locates the approvals of discovered lok.yaml files (see `lok allow`).
+	AllowListPath func() (string, error)
 }
 
 // NewDefaultApp returns an App wired to real OS streams, terminal, and OS keyring.
@@ -53,6 +55,7 @@ func NewDefaultApp() *App {
 		Environ:         os.Environ,
 		LookupEnv:       os.LookupEnv,
 		ConfirmPresence: reveal.OSPresence,
+		AllowListPath:   config.DefaultAllowListPath,
 	}
 }
 
@@ -80,6 +83,9 @@ func (a *App) initDefaults() {
 	}
 	if a.LookupEnv == nil {
 		a.LookupEnv = os.LookupEnv
+	}
+	if a.AllowListPath == nil {
+		a.AllowListPath = config.DefaultAllowListPath
 	}
 }
 
@@ -174,6 +180,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.cmdRm(rest)
 	case "init":
 		return a.cmdInit(rest)
+	case "allow":
+		return a.cmdAllow(rest)
 	default:
 		_, _ = fmt.Fprintf(a.Stderr, "lok: unknown command %q (use `lok -- <cmd>` to run a command, or `lok help`)\n", sub)
 		return 2
@@ -200,7 +208,29 @@ func (a *App) loadConfig(cf *commonFlags) (*config.Config, bool, error) {
 		return config.Default(), false, nil
 	}
 	cfg, err := config.LoadDiscovered(discovered)
-	return cfg, true, err
+	if err != nil {
+		return nil, false, err
+	}
+	allowList, err := a.allowList()
+	if err != nil {
+		return nil, false, err
+	}
+	ok, err := allowList.IsAllowed(cfg.Path, cfg.Digest)
+	if err != nil {
+		return nil, false, err
+	}
+	if !ok {
+		return nil, false, fmt.Errorf("%s is not approved (new or changed since approval); review it and run `lok allow` in a terminal, or pass --no-config or -c <path>", cfg.Path)
+	}
+	return cfg, true, nil
+}
+
+func (a *App) allowList() (config.AllowList, error) {
+	p, err := a.AllowListPath()
+	if err != nil {
+		return config.AllowList{}, err
+	}
+	return config.AllowList{Path: p}, nil
 }
 
 func (a *App) resolveNamespace(cf *commonFlags, cfg *config.Config) string {
@@ -325,7 +355,8 @@ Usage:
   lok get --reveal [flags] <KEY>         Reveal secret (TTY + two confirmations + OS dialog)
   lok list [flags]                       List secret keys and sources without values
   lok rm [flags] <KEY>                   Delete a secret key
-  lok init [--force]                     Create a starter lok.yaml in current directory
+  lok init [--force]                     Create (and approve) a starter lok.yaml in current directory
+  lok allow [--revoke] [path]            Approve the discovered lok.yaml after review (TTY required)
   lok version                            Print version
 
 Common flags:
@@ -338,6 +369,7 @@ Common flags:
       --keyring            Explicitly include OS keyring alongside -f files
 
 Security defaults:
+  - A discovered lok.yaml is used only after 'lok allow'; any edit needs a new approval.
   - Secret values are never accepted as CLI positional arguments.
   - 'get' always masks values; '--reveal' requires a real TTY, two confirmations and an OS dialog.
   - Set LOK_NO_REVEAL=1 to disable '--reveal' (guards against accidents only).

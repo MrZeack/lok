@@ -54,6 +54,8 @@ func newHarness(t *testing.T) *harness {
 			return v, ok
 		},
 	}
+	allowList := filepath.Join(t.TempDir(), "allowed.json")
+	h.app.AllowListPath = func() (string, error) { return allowList, nil }
 	return h
 }
 
@@ -613,6 +615,12 @@ func TestGetConfigFallbackAndRmFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	h.isTTY = true
+	if code := h.run("y\n", "allow"); code != 0 {
+		t.Fatalf("allow failed: %s", h.stderr.String())
+	}
+	h.isTTY = false
+
 	// `lok get` falls back from keyring to lok.yaml file source.
 	if code := h.run("", "get", "FILE_ONLY"); code != 0 {
 		t.Fatalf("get fallback failed: %s", h.stderr.String())
@@ -753,5 +761,81 @@ func TestInitNeverWritesThroughSymlink(t *testing.T) {
 		if data, _ := os.ReadFile(existing); string(data) != "keep\n" {
 			t.Fatalf("init overwrote a file outside the project (force=%v): %q", force, data)
 		}
+	}
+}
+
+func TestDiscoveredConfigRequiresExplicitApproval(t *testing.T) {
+	h := newHarness(t)
+	if err := os.MkdirAll(filepath.Join(h.dir, "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.dir, "config", "dev.env"), []byte("REPO_TOKEN=repo_value_123456\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(h.dir, "lok.yaml")
+	if err := os.WriteFile(cfg, []byte("keyring: false\nfiles:\n  - config/dev.env\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if code := h.run("", "list"); code == 0 {
+		t.Fatalf("list used an unapproved lok.yaml")
+	}
+	if msg := h.stderr.String(); !strings.Contains(msg, "not approved") || !strings.Contains(msg, "lok allow") {
+		t.Fatalf("stderr should explain how to approve: %q", msg)
+	}
+	if code := h.run("", "-f", filepath.Join(h.dir, "config", "dev.env"), "--", "true"); code == 0 {
+		t.Fatalf("run used an unapproved lok.yaml")
+	}
+
+	// Approval needs a human at a terminal.
+	if code := h.run("y\n", "allow"); code == 0 {
+		t.Fatalf("allow succeeded without a TTY")
+	}
+	h.isTTY = true
+	if code := h.run("n\n", "allow"); code == 0 {
+		t.Fatalf("allow succeeded after answering no")
+	}
+	if code := h.run("y\n", "allow"); code != 0 {
+		t.Fatalf("allow failed: %s", h.stderr.String())
+	}
+	if prompt := h.stderr.String(); !strings.Contains(prompt, filepath.Join(h.dir, "config", "dev.env")) || !strings.Contains(prompt, "keyring: false") {
+		t.Fatalf("allow should show what it approves: %q", prompt)
+	}
+	h.isTTY = false
+
+	if code := h.run("", "list"); code != 0 || !strings.Contains(h.stdout.String(), "REPO_TOKEN") {
+		t.Fatalf("list after approval: code=%d stdout=%q stderr=%q", code, h.stdout.String(), h.stderr.String())
+	}
+
+	// Any change to the file needs a new approval.
+	if err := os.WriteFile(cfg, []byte("keyring: false\nfiles:\n  - config/dev.env\n  - ../other.env\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := h.run("", "list"); code == 0 || !strings.Contains(h.stderr.String(), "not approved") {
+		t.Fatalf("modified lok.yaml was still trusted: code=%d stderr=%q", code, h.stderr.String())
+	}
+
+	// Explicit choices bypass discovery.
+	if code := h.run("", "list", "--no-config", "--no-keyring"); code != 0 {
+		t.Fatalf("--no-config: %s", h.stderr.String())
+	}
+	if code := h.run("", "list", "-c", cfg); code == 0 {
+		t.Fatalf("expected -c with a missing optional file to fail on ../other.env, got success")
+	}
+	if strings.Contains(h.stderr.String(), "not approved") {
+		t.Fatalf("-c must not require approval: %q", h.stderr.String())
+	}
+
+	// Revocation.
+	h.isTTY = true
+	if code := h.run("y\n", "allow"); code != 0 {
+		t.Fatalf("re-allow failed: %s", h.stderr.String())
+	}
+	h.isTTY = false
+	if code := h.run("", "allow", "--revoke"); code != 0 {
+		t.Fatalf("revoke failed: %s", h.stderr.String())
+	}
+	if code := h.run("", "list"); code == 0 {
+		t.Fatalf("revoked lok.yaml still trusted")
 	}
 }

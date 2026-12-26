@@ -56,8 +56,8 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
 - reached by: P1 (vía S3), P3
 - input: comando, secretos resueltos, entorno base
 - invariants:
-  - I5 `run` rechaza inyectar nombres de `secret.IsDangerousEnvName`. Enforced: `internal/runner/runner.go` `checkEnvNames`.
-  - I6 `stdout` y `stderr` del hijo pasan por el redactor en streaming (valor crudo, Base64 y URL-encoded), incluidas coincidencias partidas entre escrituras. Enforced: `internal/runner/redactor.go` `Redactor.process`.
+  - I5 `run` rechaza inyectar nombres de `secret.IsDangerousEnvName` (cargadores, shells, pagers, editores, toolchains, intérpretes, proxies y CA). Enforced: `internal/runner/runner.go` `checkEnvNames`.
+  - I6 `stdout` y `stderr` del hijo pasan por el redactor en streaming (valor crudo, URL-encoded, escapado en JSON y Base64, también dentro de un texto codificado más largo), incluidas coincidencias partidas entre escrituras. Enforced: `internal/runner/redactor.go` `Redactor.process`.
   - I7 No existe opción para desactivar la redacción. Enforced: `internal/cli/commands.go` `cmdRun`.
 - sinks: `exec.CommandContext`, entorno del hijo.
 
@@ -69,6 +69,7 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
   - I8 La búsqueda se detiene en el directorio con `.git` o en `$HOME`. Enforced: `internal/config/config.go` `Discover`.
   - I9 Un archivo descubierto debe ser regular, del usuario actual, no escribible por grupo u otros y de ≤ 1 MiB, comprobado sobre el descriptor abierto. Enforced: `internal/config/config.go` `readConfigFile`; `internal/config/trust_unix.go` `checkTrusted`.
   - I10 Campos desconocidos y namespaces inválidos se rechazan. Enforced: `internal/config/config.go` `load`.
+  - I19 Un archivo descubierto solo se usa si su ruta y el SHA-256 de los bytes parseados están aprobados; aprobar exige TTY. Enforced: `internal/cli/app.go` `loadConfig`; `internal/cli/commands.go` `cmdAllow`; `internal/config/allow.go` `AllowList`.
 - sinks: rutas de archivos de secretos, namespace del keyring.
 
 ### S4 Revelado
@@ -77,6 +78,7 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
 - input: respuestas en la TTY, entorno
 - invariants:
   - I11 Revelar exige TTY en `stdin` y `stderr`, `y`, el reto aleatorio `<KEY> <CÓDIGO>` y el diálogo del SO; sin diálogo falla cerrado. Enforced: `internal/reveal/reveal.go` `Confirm`.
+  - I21 Llave y origen se muestran entrecomillados (`%q`) en el prompt y el diálogo. Enforced: `internal/reveal/reveal.go` `Confirm`; `internal/reveal/dialog.go` `dialogMessage`.
   - I12 El diálogo se ejecuta por ruta absoluta con entorno en lista blanca y el texto como argumento, nunca interpolado en código; el botón por defecto es Cancel. Enforced: `internal/reveal/dialog.go` `dialogFor`, `runDialog`.
 - sinks: `stdout` con el valor en claro.
 
@@ -85,7 +87,9 @@ No se distribuyen: `*_test.go`, `scripts/operations.test.sh`, `scripts/bump.sh`,
 - reached by: P1 (archivos leídos), P3, P5
 - input: contenido de archivos de secretos, llaves, valores
 - invariants:
+  - I20 Los archivos de secretos se leen solo si son regulares y de ≤ 1 MiB. Enforced: `internal/store/filestore/filestore.go` `readSecretFile`.
   - I13 Las escrituras son atómicas, con permisos `0600`, y rechazan symlinks y archivos no regulares. Enforced: `internal/store/filestore/filestore.go` `writeFileAtomic`.
+  - I22 `lok init` nunca escribe a través de un symlink. Enforced: `internal/cli/commands.go` `cmdInit`, `writeNewConfig`.
   - I14 Las llaves se validan contra `^[A-Za-z0-9._/-]+$` sin segmentos `.`/`..`. Enforced: `internal/secret/secret.go` `ValidateKey`.
   - I15 Los valores `.env` se escriben para que dotenv y `sh` los lean literalmente. Enforced: `internal/store/filestore/env.go` `formatEnvValue`.
 - sinks: keyring del SO, archivos en disco.

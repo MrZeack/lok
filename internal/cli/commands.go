@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/MrZeack/lok/internal/config"
 	"github.com/MrZeack/lok/internal/reveal"
 	"github.com/MrZeack/lok/internal/runner"
 	"github.com/MrZeack/lok/internal/secret"
@@ -421,8 +423,108 @@ func (a *App) cmdInit(args []string) int {
 	if err := writeNewConfig(targetPath, []byte(b.String()), *force); err != nil {
 		return a.errorf("write %s: %v", targetPath, err)
 	}
+	// The file holds only lok-generated content, so creating it is the approval.
+	if err := a.approveConfig(targetPath); err != nil {
+		return a.errorf("%v", err)
+	}
 	_, _ = fmt.Fprintf(a.Stdout, "Created %s (namespace: %s)\n", targetPath, ns)
 	return 0
+}
+
+func (a *App) approveConfig(path string) error {
+	cfg, err := config.LoadDiscovered(path)
+	if err != nil {
+		return err
+	}
+	allowList, err := a.allowList()
+	if err != nil {
+		return err
+	}
+	return allowList.Allow(cfg.Path, cfg.Digest)
+}
+
+// cmdAllow approves the discovered (or given) lok.yaml after a human reviews what it loads.
+// Approval requires a TTY so a non-interactive agent cannot trust repository content itself.
+func (a *App) cmdAllow(args []string) int {
+	fs := flag.NewFlagSet("allow", flag.ContinueOnError)
+	fs.SetOutput(a.Stderr)
+	revoke := fs.Bool("revoke", false, "remove the approval instead of granting it")
+	if err := fs.Parse(reorderFlags(fs, args)); err != nil {
+		return 2
+	}
+	if fs.NArg() > 1 {
+		return a.errorf("usage: lok allow [--revoke] [path/to/lok.yaml]")
+	}
+
+	path := fs.Arg(0)
+	if path == "" {
+		cwd, err := a.Getwd()
+		if err != nil {
+			return a.errorf("determine working directory: %v", err)
+		}
+		if path, err = config.Discover(cwd); err != nil {
+			return a.errorf("%v", err)
+		}
+		if path == "" {
+			return a.errorf("no lok.yaml found from %s up to the repository root or $HOME", cwd)
+		}
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return a.errorf("resolve %q: %v", path, err)
+	}
+	allowList, err := a.allowList()
+	if err != nil {
+		return a.errorf("%v", err)
+	}
+
+	if *revoke {
+		if err := allowList.Revoke(absPath); err != nil {
+			return a.errorf("%v", err)
+		}
+		_, _ = fmt.Fprintf(a.Stdout, "Revoked approval of %s\n", absPath)
+		return 0
+	}
+
+	if !a.IsTTY() {
+		return a.errorf("approving %s requires an interactive terminal; review the file and run `lok allow` yourself", absPath)
+	}
+	cfg, err := config.LoadDiscovered(absPath)
+	if err != nil {
+		return a.errorf("%v", err)
+	}
+	a.printConfigSummary(cfg)
+	_, _ = fmt.Fprint(a.Stderr, "Allow lok to load secrets as configured above? [y/N]: ")
+	line, _ := bufio.NewReader(a.Stdin).ReadString('\n')
+	if ans := strings.ToLower(strings.TrimSpace(line)); ans != "y" && ans != "yes" {
+		return a.errorf("not approved")
+	}
+	if err := allowList.Allow(cfg.Path, cfg.Digest); err != nil {
+		return a.errorf("%v", err)
+	}
+	_, _ = fmt.Fprintf(a.Stdout, "Approved %s\n", cfg.Path)
+	return 0
+}
+
+func (a *App) printConfigSummary(cfg *config.Config) {
+	w := a.Stderr
+	_, _ = fmt.Fprintf(w, "Config: %q\n  namespace: %s\n  keyring: %v\n", cfg.Path, cfg.Namespace, cfg.KeyringEnabled())
+	if len(cfg.Files) == 0 {
+		_, _ = fmt.Fprintln(w, "  files: (none)")
+	}
+	for _, f := range cfg.Files {
+		_, _ = fmt.Fprintf(w, "  file: %q", f.ResolvedPath)
+		if f.Optional {
+			_, _ = fmt.Fprint(w, " (optional)")
+		}
+		if len(f.Include) > 0 {
+			_, _ = fmt.Fprintf(w, " include=%q", f.Include)
+		}
+		if len(f.Exclude) > 0 {
+			_, _ = fmt.Fprintf(w, " exclude=%q", f.Exclude)
+		}
+		_, _ = fmt.Fprintln(w)
+	}
 }
 
 // writeNewConfig creates path exclusively (O_EXCL never follows a symlink, even a dangling

@@ -11,6 +11,7 @@
 - [x] **2026-12-08 · CLI y pruebas de binario:** comandos `run`/`--`, `set`, `gen`, `get`, `list`, `rm`, `init`, `version` y pruebas end-to-end del binario compilado.
 - [x] **2026-12-08 · Operación y release:** `Makefile`, `scripts/bump.sh`, `scripts/install.sh`, `scripts/operations.test.sh` y workflows CI/Release con Actions fijadas por SHA.
 - [x] **2026-12-08 · Auditoría de seguridad y correcciones:** eliminado `--no-redact`, bloqueo de variables que controlan la ejecución, descubrimiento de `lok.yaml` acotado y con verificación de propietario, escrituras sin symlinks en `0600`, enmascarado ≤ 1/6, `.env` seguro al hacer `source`, verificación de atestación en `install.sh` y `govulncheck` en checks.
+- [x] **2026-12-26 · Auditoría con security-audit-skill:** modelo de amenazas, aprobación explícita de `lok.yaml` (`lok allow`), denylist ampliada, `init` sin symlinks, lecturas acotadas, redacción JSON/Base64 embebida y origen entrecomillado en `--reveal`.
 - [x] **2026-12-08 · Release `v0.2.0`:** CI verde en Linux/macOS/Windows, release publicada con 6 binarios, `SHA256SUMS` y atestación verificada con `install.sh` (`LOK_REQUIRE_ATTESTATION=1`).
 
 ## Decisiones tomadas
@@ -20,12 +21,14 @@
 - **2026-12-08 · `zalando/go-keyring` (`CGO_ENABLED=0`):** en macOS usa `/usr/bin/security -i` por stdin (sin exponer secretos en argv/`ps`) y permite cross-compilation pura en Go para macOS, Linux y Windows.
 - **2026-12-08 · Índice `__lok_index__` con nombre y longitud en keyring + tabla compacta en `list`:** `lok list` muestra `KEY` (con `-> ENV` solo cuando difiere), `LENGTH` y `SOURCE` sin columnas redundantes (`ENV`/`BACKEND`) y sin leer valores de secretos del keyring.
 - **2026-12-08 · Redacción solo con nombre de llave (`[REDACTED:<ENV_NAME>]`):** cumple el requisito de no mostrar valores en la salida al ejecutar comandos y ayuda a diagnosticar qué secreto intentó filtrarse.
+- **2026-12-26 · `lok.yaml` descubierto requiere `lok allow` ligado a su SHA-256:** tras `git clone` los archivos ajenos son del usuario, así que la verificación de propietario no frena a un repositorio malicioso; la aprobación exige TTY para que un agente no confíe por sí mismo en contenido del repositorio.
 - **2026-12-08 · Invocaciones solo con `-f` no exigen keyring sin `lok.yaml`/`-n`:** garantiza funcionamiento en contenedores Linux y CI sin demonio D-Bus.
 
 ## Riesgos y mitigaciones
 
 - **Repositorio público:** revisión obligatoria de `git status` y `.gitignore` antes de cada commit/push para no versionar secretos ni archivos privados.
 - **Exfiltración desde el comando ejecutado:** `run` entrega el plaintext a quien elige el comando; la redacción solo evita fugas accidentales (ver «Limitaciones conocidas» del `README.md`).
+- **Archivos referenciados por un `lok.yaml` aprobado:** la aprobación cubre `lok.yaml`, no el contenido de los archivos que declara; un cambio en ellos dentro del repositorio queda limitado por `IsDangerousEnvName`.
 - **Agente con la misma cuenta de usuario:** puede automatizar `--reveal` y leer el keyring directamente; pendiente en [D-3](DEFERRED-DECISIONS.md#d-3-presencia-del-usuario-a-nivel-de-so-para---reveal-y-acceso-al-keyring).
 
 ## Pendientes
