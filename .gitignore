@@ -21,3 +21,6 @@ logs/
 *.sql
 *.dump
 *.bak
+
+# Agent scratch scripts and outputs (SCR-3)
+.scratch/
