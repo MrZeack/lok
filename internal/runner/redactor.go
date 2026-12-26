@@ -3,10 +3,12 @@ package runner
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/MrZeack/lok/internal/secret"
@@ -92,6 +94,12 @@ func buildRedactRules(secrets []secret.Secret) []redactRule {
 			addRule(base64.RawStdEncoding.EncodeToString([]byte(val)), envName)
 			addRule(base64.RawURLEncoding.EncodeToString([]byte(val)), envName)
 			addRule(url.QueryEscape(val), envName)
+			for _, form := range jsonEscapedForms(val) {
+				addRule(form, envName)
+			}
+			for _, core := range base64Cores(val) {
+				addRule(core, envName)
+			}
 		}
 	}
 
@@ -103,6 +111,48 @@ func buildRedactRules(secrets []secret.Secret) []redactRule {
 		return rules[i].envName < rules[j].envName
 	})
 	return rules
+}
+
+// minBase64CoreLen keeps embedded-base64 needles long enough to avoid false positives.
+const minBase64CoreLen = 8
+
+// jsonEscapedForms returns val as it appears inside a JSON string, with and without
+// HTML escaping (Go's default escapes <, > and &), when that differs from val.
+func jsonEscapedForms(val string) []string {
+	var forms []string
+	for _, escapeHTML := range []bool{true, false} {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(escapeHTML)
+		if err := enc.Encode(val); err != nil {
+			continue
+		}
+		quoted := strings.TrimSpace(buf.String())
+		if form := quoted[1 : len(quoted)-1]; form != val {
+			forms = append(forms, form)
+		}
+	}
+	return forms
+}
+
+// base64Cores returns, for each of the three byte alignments and both alphabets, the
+// base64 characters that depend only on val's bytes. They appear in the encoding of any
+// payload that contains val, such as "user:" + val in an HTTP Basic auth header.
+func base64Cores(val string) []string {
+	var cores []string
+	for offset := range 3 {
+		buf := make([]byte, offset+len(val))
+		copy(buf[offset:], val)
+		encoded := base64.RawStdEncoding.EncodeToString(buf)
+		start := (8*offset + 5) / 6
+		end := 8 * (offset + len(val)) / 6
+		if end-start < minBase64CoreLen {
+			continue
+		}
+		core := encoded[start:end]
+		cores = append(cores, core, strings.NewReplacer("+", "-", "/", "_").Replace(core))
+	}
+	return cores
 }
 
 // Write redacts secret occurrences from p and writes safe bytes immediately to the underlying writer.

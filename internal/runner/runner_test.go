@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -326,5 +327,44 @@ func TestRunEdgeCasesAndSignals(t *testing.T) {
 		Stderr: &errOut,
 	}); err == nil || code != 1 {
 		t.Fatalf("expected Run flush error, got code=%d err=%v", code, err)
+	}
+}
+
+func TestRedactorCatchesJSONEscapedAndEmbeddedBase64Forms(t *testing.T) {
+	raw := `p@ss"w<o>rd\&123`
+	secrets := []secret.Secret{{Entry: secret.Entry{Key: "TOKEN", EnvName: "TOKEN"}, Value: raw}}
+	const marker = "[REDACTED:TOKEN]"
+
+	jsonHTML, _ := json.Marshal(raw)
+	var plain bytes.Buffer
+	enc := json.NewEncoder(&plain)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(raw)
+	for _, quoted := range []string{string(jsonHTML), strings.TrimSpace(plain.String())} {
+		var out bytes.Buffer
+		r := runner.NewRedactor(&out, secrets)
+		_, _ = r.Write([]byte(`{"token":` + quoted + "}\n"))
+		_ = r.Flush()
+		if out.String() != `{"token":"`+marker+`"}`+"\n" {
+			t.Fatalf("JSON-escaped form %s not redacted: %q", quoted, out.String())
+		}
+	}
+
+	for _, prefix := range []string{"", "u:", "user:", "admin:", "x"} {
+		for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding} {
+			encoded := encoding.EncodeToString([]byte(prefix + raw))
+			var out bytes.Buffer
+			r := runner.NewRedactor(&out, secrets)
+			_, _ = r.Write([]byte("Authorization: Basic " + encoded + "\n"))
+			_ = r.Flush()
+			got := out.String()
+			if !strings.Contains(got, marker) {
+				t.Fatalf("base64 of %q+secret not redacted: %q", prefix, got)
+			}
+			rest := strings.TrimSuffix(strings.TrimPrefix(strings.Replace(got, marker, "", 1), "Authorization: Basic "), "\n")
+			if limit := (len(prefix)*4+2)/3 + 4; len(rest) > limit {
+				t.Fatalf("base64 of %q+secret left %d encoded chars (max %d): %q", prefix, len(rest), limit, got)
+			}
+		}
 	}
 }
