@@ -270,3 +270,45 @@ func TestMaskRevealsAtMostOneSixthOfSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestIsDangerousEnvNameCoversToolchainPagerProxyAndTLSHooks(t *testing.T) {
+	dangerous := []string{
+		// loaders and libc
+		"GCONV_PATH", "LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS",
+		// shells, pagers, editors, browsers, askpass
+		"CDPATH", "INPUTRC", "LESSOPEN", "LESSCLOSE", "PAGER", "MANPAGER", "EDITOR", "VISUAL",
+		"BROWSER", "SSH_ASKPASS", "SUDO_ASKPASS",
+		// build toolchains
+		"GOFLAGS", "GOTOOLCHAIN", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GOINSECURE", "GOENV", "GOROOT", "GOEXPERIMENT",
+		"CGO_CFLAGS", "CGO_LDFLAGS", "CC", "CXX", "CPP", "LD", "AR", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
+		"MAKEFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "MFLAGS",
+		"RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS", "RUSTDOCFLAGS",
+		"CARGO_BUILD_RUSTC_WRAPPER", "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", "CARGO_HOME",
+		// interpreters
+		"PYTHONWARNINGS", "PYTHONBREAKPOINT", "PYTHONINSPECT", "PYTHONUSERBASE", "PERL5DB",
+		"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_REPL_EXTERNAL_MODULE",
+		"GEM_HOME", "GEM_PATH", "BUNDLE_GEMFILE", "CLASSPATH",
+		"DOTNET_STARTUP_HOOKS", "CORECLR_PROFILER_PATH", "COR_PROFILER_PATH", "COR_ENABLE_PROFILING",
+		// network and TLS trust
+		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "AWS_CA_BUNDLE",
+		"PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL",
+		// container and cluster targets
+		"DOCKER_HOST", "DOCKER_CONFIG", "KUBECONFIG",
+	}
+	for _, name := range dangerous {
+		if !secret.IsDangerousEnvName(name) {
+			t.Errorf("IsDangerousEnvName(%q) = false, want true", name)
+		}
+	}
+	safe := []string{
+		"GOOGLE_API_KEY", "GOPHER_TOKEN", "CARGO_REGISTRY_TOKEN", "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+		"CCACHE_KEY", "LDAP_PASSWORD", "EDITOR_API_KEY", "AWS_SECRET_ACCESS_KEY", "DOCKER_PASSWORD",
+		"PROXY_TOKEN", "PYTHON_ANYWHERE_TOKEN",
+	}
+	for _, name := range safe {
+		if secret.IsDangerousEnvName(name) {
+			t.Errorf("IsDangerousEnvName(%q) = true, want false", name)
+		}
+	}
+}

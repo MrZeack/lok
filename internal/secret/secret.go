@@ -255,22 +255,56 @@ func generateUUID(rng io.Reader) (string, error) {
 		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-// dangerousEnvNames control process execution, loaders or tool configuration.
-var dangerousEnvNames = map[string]struct{}{
-	"PATH": {}, "HOME": {}, "SHELL": {}, "IFS": {}, "ENV": {}, "BASH_ENV": {},
-	"SHELLOPTS": {}, "BASHOPTS": {}, "PS4": {}, "PROMPT_COMMAND": {}, "ZDOTDIR": {},
-	"TMPDIR": {}, "XDG_CONFIG_HOME": {}, "XDG_DATA_HOME": {}, "XDG_CONFIG_DIRS": {},
-	"NODE_OPTIONS": {}, "NODE_PATH": {}, "PYTHONSTARTUP": {}, "PYTHONPATH": {}, "PYTHONHOME": {},
-	"PERL5OPT": {}, "PERL5LIB": {}, "PERLLIB": {}, "RUBYOPT": {}, "RUBYLIB": {},
-	"JAVA_TOOL_OPTIONS": {}, "_JAVA_OPTIONS": {}, "JDK_JAVA_OPTIONS": {},
+// dangerousEnvNames control which code a child runs (loaders, shells, pagers, editors,
+// build toolchains, interpreters) or whom it trusts (proxies, CA bundles, remote daemons).
+var dangerousEnvNames = setOf(
+	// Process lookup, shells and libc.
+	"PATH", "HOME", "SHELL", "IFS", "ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4",
+	"PROMPT_COMMAND", "ZDOTDIR", "CDPATH", "INPUTRC", "TMPDIR",
+	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CONFIG_DIRS",
+	"GCONV_PATH", "LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS",
+	// Programs that tools launch on the user's behalf.
+	"LESSOPEN", "LESSCLOSE", "PAGER", "MANPAGER", "EDITOR", "VISUAL", "BROWSER",
+	"SSH_ASKPASS", "SUDO_ASKPASS",
+	// Build toolchains.
+	"GOFLAGS", "GOTOOLCHAIN", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOSUMCHECK", "GOPRIVATE",
+	"GONOPROXY", "GOINSECURE", "GOENV", "GOROOT", "GOPATH", "GOBIN", "GOEXPERIMENT",
+	"CC", "CXX", "CPP", "LD", "AR", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
+	"MAKEFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "MFLAGS",
+	"RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS", "RUSTDOCFLAGS",
+	// Interpreters and runtimes.
+	"NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED",
+	"NODE_REPL_EXTERNAL_MODULE",
+	"PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME", "PYTHONWARNINGS", "PYTHONBREAKPOINT",
+	"PYTHONINSPECT", "PYTHONUSERBASE", "PYTHONEXECUTABLE",
+	"PERL5OPT", "PERL5LIB", "PERLLIB", "PERL5DB", "RUBYOPT", "RUBYLIB",
+	"GEM_HOME", "GEM_PATH", "BUNDLE_GEMFILE",
+	"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH",
+	"DOTNET_STARTUP_HOOKS", "COR_PROFILER", "COR_PROFILER_PATH", "COR_ENABLE_PROFILING",
+	// Network and TLS trust, remote daemons.
+	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "AWS_CA_BUNDLE",
+	"DOCKER_HOST", "DOCKER_CONFIG", "KUBECONFIG",
+)
+
+var dangerousEnvPrefixes = []string{"LD_", "DYLD_", "GIT_", "NPM_CONFIG_", "CGO_", "CARGO_", "CORECLR_", "PIP_"}
+
+func setOf(names ...string) map[string]struct{} {
+	m := make(map[string]struct{}, len(names))
+	for _, n := range names {
+		m[n] = struct{}{}
+	}
+	return m
 }
 
-var dangerousEnvPrefixes = []string{"LD_", "DYLD_", "GIT_", "NPM_CONFIG_"}
-
-// IsDangerousEnvName reports whether injecting name could alter which code a child process runs.
+// IsDangerousEnvName reports whether injecting name could alter which code a child process
+// runs or whom it trusts. Cargo registry tokens stay allowed: they are credentials, not hooks.
 func IsDangerousEnvName(name string) bool {
 	if _, ok := dangerousEnvNames[name]; ok {
 		return true
+	}
+	if strings.HasPrefix(name, "CARGO_") && strings.HasSuffix(name, "_TOKEN") {
+		return false
 	}
 	for _, prefix := range dangerousEnvPrefixes {
 		if strings.HasPrefix(name, prefix) {
