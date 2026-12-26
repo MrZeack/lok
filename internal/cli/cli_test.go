@@ -645,7 +645,8 @@ func TestGetConfigFallbackAndRmFile(t *testing.T) {
 
 func TestInitOptionsAndNamespaceSanitization(t *testing.T) {
 	// Subdir without .env writes commented # files: and sanitizes special chars / ".." / >64 chars.
-	longBad := strings.Repeat("A..B ", 20)
+	// Windows strips trailing spaces from directory names, so the name must not end in one.
+	longBad := strings.TrimSpace(strings.Repeat("A..B ", 20))
 	baseDir := t.TempDir()
 	workDir := filepath.Join(baseDir, longBad)
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
@@ -798,7 +799,7 @@ func TestDiscoveredConfigRequiresExplicitApproval(t *testing.T) {
 	if code := h.run("y\n", "allow"); code != 0 {
 		t.Fatalf("allow failed: %s", h.stderr.String())
 	}
-	if prompt := h.stderr.String(); !strings.Contains(prompt, filepath.Join(h.dir, "config", "dev.env")) || !strings.Contains(prompt, "keyring: false") {
+	if prompt := h.stderr.String(); !strings.Contains(prompt, fmt.Sprintf("%q", filepath.Join(h.dir, "config", "dev.env"))) || !strings.Contains(prompt, "keyring: false") {
 		t.Fatalf("allow should show what it approves: %q", prompt)
 	}
 	h.isTTY = false
