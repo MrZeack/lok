@@ -74,7 +74,7 @@ func dialogFor(goos, key, source string, lookup func(string) (string, bool), exi
 }
 
 func dialogMessage(key, source string) string {
-	return fmt.Sprintf("A process is requesting to reveal secret %q (%s) in plaintext.\n\n"+
+	return fmt.Sprintf("A process is requesting to reveal secret %q (source %q) in plaintext.\n\n"+
 		"Approve only if you just ran 'lok get --reveal' yourself.", key, source)
 }
 

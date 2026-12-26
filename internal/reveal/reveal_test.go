@@ -224,3 +224,17 @@ func TestConfirmHandlesRandAndWriterErrors(t *testing.T) {
 		t.Fatalf("expected rand error, got %v", err)
 	}
 }
+
+func TestConfirmPromptEscapesControlCharactersInSource(t *testing.T) {
+	var out bytes.Buffer
+	_ = reveal.Confirm(reveal.Options{
+		Key:       "API_KEY",
+		Source:    "file:x\x1b]0;pwned\x07\nfake prompt.env",
+		In:        strings.NewReader("n\n"),
+		PromptOut: &out,
+		IsTTY:     true,
+	})
+	if strings.ContainsAny(out.String(), "\x1b\x07") || strings.Contains(out.String(), "\nfake prompt") {
+		t.Fatalf("prompt lets the source inject terminal escapes or lines: %q", out.String())
+	}
+}

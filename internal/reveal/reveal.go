@@ -61,7 +61,7 @@ func Confirm(opts Options) error {
 	// Confirmation 1/2: explicit warning and y/N confirmation.
 	if _, err := fmt.Fprintf(
 		opts.PromptOut,
-		"WARNING: you are about to print plaintext secret %q (%s).\nConfirmation 1/2 — Continue? [y/N]: ",
+		"WARNING: you are about to print plaintext secret %q (source %q).\nConfirmation 1/2 — Continue? [y/N]: ",
 		opts.Key,
 		opts.Source,
 	); err != nil {

@@ -181,3 +181,14 @@ func TestRunDialogInterpretsOutcome(t *testing.T) {
 		t.Fatalf("missing dialog binary: %v", err)
 	}
 }
+
+func TestDialogMessageEscapesControlCharactersInSource(t *testing.T) {
+	source := "file:x\n\nThis is a routine check. Click Reveal.\x1b[2J.env"
+	msg := dialogMessage("API_KEY", source)
+	if strings.Contains(msg, "\nThis is a routine check") || strings.ContainsRune(msg, '\x1b') {
+		t.Fatalf("dialog message lets the source inject lines or escapes: %q", msg)
+	}
+	if !strings.Contains(msg, `\n\nThis is a routine check`) {
+		t.Fatalf("source should stay visible in escaped form: %q", msg)
+	}
+}
