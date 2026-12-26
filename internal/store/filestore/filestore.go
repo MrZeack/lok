@@ -3,6 +3,7 @@ package filestore
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -141,7 +142,7 @@ func (s *Store) Get(key string) (secret.Secret, error) {
 	if err := secret.ValidateKey(key); err != nil {
 		return secret.Secret{}, err
 	}
-	data, err := os.ReadFile(s.path)
+	data, err := readSecretFile(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return secret.Secret{}, store.ErrNotFound
@@ -178,7 +179,7 @@ func (s *Store) Set(key, value string) error {
 		return err
 	}
 	var existing []byte
-	data, err := os.ReadFile(s.path)
+	data, err := readSecretFile(s.path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("read %q: %w", s.path, err)
@@ -198,7 +199,7 @@ func (s *Store) Delete(key string) error {
 	if err := secret.ValidateKey(key); err != nil {
 		return err
 	}
-	data, err := os.ReadFile(s.path)
+	data, err := readSecretFile(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return store.ErrNotFound
@@ -225,7 +226,7 @@ func (s *Store) List() ([]secret.Entry, error) {
 }
 
 func (s *Store) LoadAll() ([]secret.Secret, error) {
-	data, err := os.ReadFile(s.path)
+	data, err := readSecretFile(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) && s.optional {
 			return nil, nil
@@ -347,4 +348,39 @@ func writeFileAtomic(targetPath string, content []byte) error {
 	}
 	cleanup = false
 	return nil
+}
+
+// MaxFileBytes bounds how much of a secrets file is read, so a huge or endless source
+// (declared by a repository's lok.yaml) cannot exhaust memory.
+const MaxFileBytes = 1 << 20
+
+// readSecretFile reads a regular file of at most MaxFileBytes. Special files are refused
+// before opening, because opening a FIFO for reading blocks until a writer appears.
+func readSecretFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q is not a regular file", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if info, err = f.Stat(); err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q is not a regular file", path)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxFileBytes {
+		return nil, fmt.Errorf("%q exceeds %d bytes", path, MaxFileBytes)
+	}
+	return data, nil
 }

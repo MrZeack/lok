@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MrZeack/lok/internal/store"
 	"github.com/MrZeack/lok/internal/store/filestore"
@@ -762,5 +763,51 @@ func TestDriverErrorAndEdgePaths(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(colonINI); err != nil || !strings.Contains(string(raw), "k : updated_val") {
 		t.Fatalf("colon delimiter not preserved: %q (%v)", string(raw), err)
+	}
+}
+
+func TestReadsRefuseSpecialFilesAndOversizedFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("mkfifo is POSIX-only")
+	}
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "secrets.env")
+	if err := exec.Command("mkfifo", fifo).Run(); err != nil {
+		t.Skipf("mkfifo unavailable: %v", err)
+	}
+	s, err := filestore.New(filestore.Options{Path: fifo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := map[string]func() error{
+		"LoadAll": func() error { _, err := s.LoadAll(); return err },
+		"List":    func() error { _, err := s.List(); return err },
+		"Get":     func() error { _, err := s.Get("API_KEY"); return err },
+		"Set":     func() error { return s.Set("API_KEY", "value-123") },
+		"Delete":  func() error { return s.Delete("API_KEY") },
+	}
+	for name, op := range ops {
+		done := make(chan error, 1)
+		go func() { done <- op() }()
+		select {
+		case err := <-done:
+			if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+				t.Fatalf("%s on FIFO: err = %v, want 'not a regular file'", name, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s blocked reading a FIFO", name)
+		}
+	}
+
+	big := filepath.Join(dir, "big.env")
+	if err := os.WriteFile(big, []byte("A="+strings.Repeat("x", filestore.MaxFileBytes)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bs, err := filestore.New(filestore.Options{Path: big})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bs.LoadAll(); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversized file: err = %v, want size limit error", err)
 	}
 }
